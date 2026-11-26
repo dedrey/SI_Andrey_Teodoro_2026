@@ -131,6 +131,13 @@ public class MovimentacaoEstoqueRepository : BaseRepository, IMovimentacaoEstoqu
             new { movimentacaoId, variacaoId, quantidade, sentido, valorUnitario }, tx);
     }
 
+    public async Task GarantirRegistroEstoqueAsync(int variacaoId, IDbTransaction tx)
+    {
+        await tx.Connection!.ExecuteAsync(
+            "INSERT IGNORE INTO estoque (produto_variacao_id, quantidade) VALUES (@variacaoId, 0)",
+            new { variacaoId }, tx);
+    }
+
     public async Task<bool> AtualizarEstoqueAsync(int variacaoId, int delta, IDbTransaction tx)
     {
         var linhas = await tx.Connection!.ExecuteAsync(

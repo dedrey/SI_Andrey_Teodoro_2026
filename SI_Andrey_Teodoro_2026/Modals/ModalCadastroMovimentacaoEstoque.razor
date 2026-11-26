@@ -74,17 +74,19 @@
                                    Required="true" RequiredError="Selecione o tipo"
                                    HelperText="@(TipoBloqueado ? "Remova os itens para alterar o tipo." : null)"
                                    Disabled="@TipoBloqueado">
+                            <MudSelectItem T="string" Value="@("ENTRADA")">
+                                <div class="d-flex align-center gap-2"><MudIcon Icon="@Icons.Material.Filled.ArrowDownward" Color="Color.Success" Size="Size.Small" />Entrada</div>
+                            </MudSelectItem>
                             <MudSelectItem T="string" Value="@("SAIDA")">
                                 <div class="d-flex align-center gap-2"><MudIcon Icon="@Icons.Material.Filled.ArrowUpward" Color="Color.Error" Size="Size.Small" />Saída</div>
-                            </MudSelectItem>
-                            <MudSelectItem T="string" Value="@("AJUSTE")">
-                                <div class="d-flex align-center gap-2"><MudIcon Icon="@Icons.Material.Filled.Tune" Color="Color.Warning" Size="Size.Small" />Ajuste</div>
                             </MudSelectItem>
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" sm="8" md="9">
-                        <MudTextField @bind-Value="_dto.Observacao" Label="Observação (opcional)"
+                        <MudTextField @bind-Value="_dto.Observacao" Label="Observação (motivo)"
                                       Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="200" FullWidth="true"
+                                      Required="true" RequiredError="Informe o motivo" Immediate="true"
+                                      HelperText="@(TipoEscolhido && ObservacaoCurta ? $"Mínimo de {TamanhoMinimoObservacao} caracteres ({(_dto.Observacao ?? "").Trim().Length}/{TamanhoMinimoObservacao})." : null)"
                                       Disabled="@(!TipoEscolhido)" />
                     </MudItem>
                 </MudGrid>
@@ -143,7 +145,7 @@
                             <MudTh Style="font-weight:600;">Produto</MudTh>
                             <MudTh Style="font-weight:600;">Variação</MudTh>
                             <MudTh Style="font-weight:600;text-align:center;">Estoque</MudTh>
-                            <MudTh Style="font-weight:600;text-align:center;">@(_dto.TipoMovimentacao == "AJUSTE" ? "Qtd. Real" : "Quantidade")</MudTh>
+                            <MudTh Style="font-weight:600;text-align:center;">Quantidade</MudTh>
                             <MudTh Style="font-weight:600;text-align:right;">Valor Unit.</MudTh>
                             <MudTh Style="font-weight:600;text-align:right;">Total</MudTh>
                             <MudTh Style="font-weight:600;text-align:center;">Ação</MudTh>
@@ -191,17 +193,8 @@
                                 </MudChip>
                             </MudTd>
                             <MudTd Style="text-align:center;">
-                                @if (_dto.TipoMovimentacao == "AJUSTE")
-                                {
-                                    <MudTextField Value="@GetQtdRealTexto(context)" ValueChanged="@((string v) => OnQtdRealAlterada(context, v))"
-                                                  OnBlur="@(() => _qtdRealTextos[context] = DocumentoHelper.SomenteDigitos(_qtdRealTextos[context]))"
-                                                  Variant="Variant.Outlined" Margin="Margin.Dense" InputMode="InputMode.numeric" MaxLength="9" Immediate="true" Style="max-width:90px;" />
-                                }
-                                else
-                                {
-                                    <MudTextField Value="@context.Quantidade.ToString()" ValueChanged="@((string v) => OnQtdAlterada(context, v))"
-                                                  Variant="Variant.Outlined" Margin="Margin.Dense" InputMode="InputMode.numeric" MaxLength="9" Style="max-width:80px;" />
-                                }
+                                <MudTextField Value="@context.Quantidade.ToString()" ValueChanged="@((string v) => OnQtdAlterada(context, v))"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense" InputMode="InputMode.numeric" MaxLength="9" Style="max-width:80px;" />
                             </MudTd>
                             <MudTd>
                                 <MudNumericField T="decimal?" Value="@(context.ValorUnitario != 0 ? context.ValorUnitario : null)"
@@ -221,7 +214,7 @@
                         </RowTemplate>
                         <FooterContent>
                             <MudTd ColSpan="3" Style="text-align:right;font-weight:600;padding:8px 12px;">Total:</MudTd>
-                            <MudTd Style="text-align:center;font-weight:700;">@(_dto.TipoMovimentacao == "AJUSTE" ? MovimentacaoHelper.QuantidadeTotal("AJUSTE", _dto.Itens.Where(i => !i.Removido && i.QuantidadeReal >= 0).Sum(i => i.QuantidadeReal - i.EstoqueAtual)) : _dto.Itens.Where(i => !i.Removido).Sum(i => i.Quantidade).ToString()) un.</MudTd>
+                            <MudTd Style="text-align:center;font-weight:700;">@_dto.Itens.Where(i => !i.Removido).Sum(i => i.Quantidade) un.</MudTd>
                             <MudTd></MudTd>
                             <MudTd Style="text-align:right;font-weight:700;color:#1a237e;">R$ @_dto.Itens.Where(i => !i.Removido).Sum(i => i.Quantidade * i.ValorUnitario).ToString("N2")</MudTd>
                             <MudTd></MudTd>
@@ -259,13 +252,14 @@
     private MudForm? _form;
     private bool _formValido, _salvando;
     private MovimentacaoEstoqueDto _dto = new() { TipoMovimentacao = string.Empty };
-    private bool TipoEscolhido => _dto.TipoMovimentacao is "SAIDA" or "AJUSTE";
+    private bool TipoEscolhido => _dto.TipoMovimentacao is "ENTRADA" or "SAIDA";
+    private const int TamanhoMinimoObservacao = 5;
+    private bool ObservacaoCurta => (_dto.Observacao ?? "").Trim().Length < TamanhoMinimoObservacao;
     private bool TipoBloqueado => _dto.Itens.Any(i => !i.Removido);
     private List<ProdutoListDto> _todosProdutos = new();
     private readonly Dictionary<MovimentacaoEstoqueItemDto, ProdutoListDto?> _produtosSelecionados = new();
     private readonly Dictionary<MovimentacaoEstoqueItemDto, List<ProdutoVariacaoDto>> _variacoesPorItem = new();
     private readonly System.Globalization.CultureInfo _culturaBr = new("pt-BR");
-    private readonly Dictionary<MovimentacaoEstoqueItemDto, string> _qtdRealTextos = new();
     private ProdutoListDto? _produtoSelecionadoLote;
     private List<ProdutoVariacaoDto> _variacoesDisponiveisLote = new();
     private IReadOnlyCollection<int> _variacoesLote = new List<int>();
@@ -301,7 +295,6 @@
         _dto.Itens.Add(item);
         _produtosSelecionados[item] = null;
         _variacoesPorItem[item] = new();
-        _qtdRealTextos[item] = "";
         StateHasChanged();
     }
 
@@ -379,7 +372,6 @@
             _dto.Itens.Add(item);
             _produtosSelecionados[item] = _produtoSelecionadoLote;
             _variacoesPorItem[item] = _variacoesDisponiveisLote;
-            _qtdRealTextos[item] = "";
             adicionadas++;
         }
 
@@ -399,7 +391,6 @@
         _dto.Itens.Remove(item);
         _produtosSelecionados.Remove(item);
         _variacoesPorItem.Remove(item);
-        _qtdRealTextos.Remove(item);
         StateHasChanged();
     }
 
@@ -435,12 +426,6 @@
     private void OnQtdAlterada(MovimentacaoEstoqueItemDto item, string? v)
     { var d = DocumentoHelper.SomenteDigitos(v); item.Quantidade = int.TryParse(d, out int n) && n > 0 ? n : 0; }
 
-    private string GetQtdRealTexto(MovimentacaoEstoqueItemDto item)
-    { if (!_qtdRealTextos.ContainsKey(item)) _qtdRealTextos[item] = item.QuantidadeReal >= 0 ? item.QuantidadeReal.ToString() : ""; return _qtdRealTextos[item]; }
-
-    private void OnQtdRealAlterada(MovimentacaoEstoqueItemDto item, string? v)
-    { _qtdRealTextos[item] = v ?? ""; item.QuantidadeReal = int.TryParse(DocumentoHelper.SomenteDigitos(v), out int n) ? n : -1; StateHasChanged(); }
-
 
     private Task<IEnumerable<ProdutoListDto>> PesquisarProduto(string? busca, CancellationToken ct)
     {
@@ -452,6 +437,7 @@
     private async Task Salvar()
     {
         if (!TipoEscolhido) { Snackbar.Add("Selecione o tipo da movimentação.", Severity.Warning); return; }
+        if (ObservacaoCurta) { Snackbar.Add($"Informe a observação com o motivo (mínimo de {TamanhoMinimoObservacao} caracteres).", Severity.Warning); return; }
         if (!_dto.Itens.Any(i => !i.Removido)) { Snackbar.Add("Adicione pelo menos um item.", Severity.Warning); return; }
         if (_dto.Itens.Any(i => !i.Removido && i.ValorUnitario < 0)) { Snackbar.Add("O valor unitário não pode ser negativo.", Severity.Warning); return; }
         _salvando = true;

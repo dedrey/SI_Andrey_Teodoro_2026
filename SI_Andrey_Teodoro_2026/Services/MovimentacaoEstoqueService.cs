@@ -59,13 +59,17 @@ public class MovimentacaoEstoqueService : BaseService<MovimentacaoEstoqueDto, Mo
     {
         try
         {
-            if (dto.TipoMovimentacao == "ENTRADA")
-                return (false, "Entradas de estoque são geradas automaticamente pelo lançamento de Compras ou pelo cancelamento de Vendas.", 0);
-            if (dto.TipoMovimentacao is not ("SAIDA" or "AJUSTE"))
+            if (dto.TipoMovimentacao == "AJUSTE")
+                return (false, "Ajuste não é mais permitido em movimentação manual. Use Entrada ou Saída.", 0);
+            if (dto.TipoMovimentacao is not ("ENTRADA" or "SAIDA"))
                 return (false, "Tipo de movimentação inválido.", 0);
 
             dto.Observacao = string.IsNullOrWhiteSpace(dto.Observacao) ? null : dto.Observacao.Trim().ToUpperInvariant();
-            if (dto.Observacao?.Length > 200)
+            if (dto.Observacao == null)
+                return (false, "Informe a observação com o motivo da movimentação.", 0);
+            if (dto.Observacao.Length < 5)
+                return (false, "A observação deve ter no mínimo 5 caracteres.", 0);
+            if (dto.Observacao.Length > 200)
                 return (false, "A observação deve ter no máximo 200 caracteres.", 0);
 
             var itensValidos = dto.Itens.Where(i => !i.Removido).ToList();
@@ -79,12 +83,7 @@ public class MovimentacaoEstoqueService : BaseService<MovimentacaoEstoqueDto, Mo
                 if (item.ValorUnitario < 0)
                     return (false, $"{Desc(item)}: valor unitário não pode ser negativo.", 0);
 
-                if (dto.TipoMovimentacao == "AJUSTE")
-                {
-                    if (item.QuantidadeReal < 0)
-                        return (false, $"{Desc(item)}: informe a quantidade real.", 0);
-                }
-                else if (item.Quantidade <= 0)
+                if (item.Quantidade <= 0)
                     return (false, $"{Desc(item)}: quantidade deve ser maior que zero.", 0);
             }
 
@@ -98,21 +97,12 @@ public class MovimentacaoEstoqueService : BaseService<MovimentacaoEstoqueDto, Mo
             using var tx = conn.BeginTransaction();
 
             var movId = await _repo.InserirAsync(dto.TipoMovimentacao, dto.Observacao, null, tx);
-            var gravados = 0;
 
             foreach (var item in itensValidos)
             {
-                int delta;
-                if (dto.TipoMovimentacao == "AJUSTE")
-                {
-                    var estoqueAtual = await _repo.ObterEstoqueAtualAsync(item.ProdutoVariacaoId, tx);
-                    delta = item.QuantidadeReal - estoqueAtual;
-                    if (delta == 0) continue;
-                }
-                else
-                {
-                    delta = -item.Quantidade;
-                }
+                var delta = dto.TipoMovimentacao == "ENTRADA" ? item.Quantidade : -item.Quantidade;
+                if (dto.TipoMovimentacao == "ENTRADA")
+                    await _repo.GarantirRegistroEstoqueAsync(item.ProdutoVariacaoId, tx);
 
                 if (!await _repo.AtualizarEstoqueAsync(item.ProdutoVariacaoId, delta, tx))
                 {
@@ -120,17 +110,12 @@ public class MovimentacaoEstoqueService : BaseService<MovimentacaoEstoqueDto, Mo
                     return (false, $"{Desc(item)}: estoque insuficiente. Disponível: {disponivel} un.", 0);
                 }
 
-                await _repo.InserirItemAsync(movId, item.ProdutoVariacaoId, Math.Abs(delta), item.ValorUnitario, tx,
-                    dto.TipoMovimentacao == "AJUSTE" ? (delta > 0 ? "E" : "S") : null);
-                gravados++;
+                await _repo.InserirItemAsync(movId, item.ProdutoVariacaoId, item.Quantidade, item.ValorUnitario, tx);
             }
-
-            if (gravados == 0)
-                return (false, "Nenhum item com diferença de estoque encontrado.", 0);
 
             tx.Commit();
 
-            var tipo = dto.TipoMovimentacao == "SAIDA" ? "saída" : "ajuste de inventário";
+            var tipo = dto.TipoMovimentacao == "SAIDA" ? "saída" : "entrada";
             return (true, $"Movimentação de {tipo} registrada com sucesso!", movId);
         }
         catch (Exception ex) { return (false, Erro(ex).mensagem, 0); }

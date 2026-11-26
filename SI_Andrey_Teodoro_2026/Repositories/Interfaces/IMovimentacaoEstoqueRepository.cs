@@ -15,5 +15,6 @@ public interface IMovimentacaoEstoqueRepository
         int? vendaId = null);
     Task InserirItemAsync(int movimentacaoId, int variacaoId, int quantidade, decimal valorUnitario, IDbTransaction tx,
         string? sentido = null);
+    Task GarantirRegistroEstoqueAsync(int variacaoId, IDbTransaction tx);
     Task<bool> AtualizarEstoqueAsync(int variacaoId, int delta, IDbTransaction tx);
 }

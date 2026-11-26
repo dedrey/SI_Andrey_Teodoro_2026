@@ -396,9 +396,10 @@ CREATE TABLE estoque (
 -- ================================================================
 -- 10. MOVIMENTAÇÕES DE ESTOQUE
 -- ================================================================
--- ENTRADA: lançamento de Compra (compra_id) ou estorno do cancelamento de Venda finalizada (venda_id).
--- SAIDA:   manual, pela finalização de Venda (venda_id) ou estorno do cancelamento de Compra (compra_id).
--- AJUSTE:  manual (inventário). Não altera custo nem data da última compra.
+-- ENTRADA: lançamento de Compra (compra_id), estorno do cancelamento de Venda finalizada (venda_id) ou manual.
+--          A entrada manual não altera custo, data da última compra, fornecedor nem NF.
+-- SAIDA:   finalização de Venda (venda_id), estorno do cancelamento de Compra (compra_id) ou manual.
+-- AJUSTE:  apenas histórico (não é mais criado).
 -- A tabela compras é criada depois (seção 11.1), por isso a FK de compra_id
 -- é adicionada no final do script.
 CREATE TABLE movimentacoes_estoque (

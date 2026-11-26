@@ -26,5 +26,4 @@ public class MovimentacaoEstoqueItemDto
     public string Tamanho { get; set; } = string.Empty;
     public int EstoqueAtual { get; set; }
     public bool Removido { get; set; } = false;
-    public int QuantidadeReal { get; set; } = -1;
 }
