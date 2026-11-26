@@ -14,6 +14,7 @@ public class ClienteListDto
     public string? Telefone { get; set; }
     public string? Email { get; set; }
     public decimal LimiteCredito { get; set; }
+    public int? CondicaoPagamentoId { get; set; }
     public bool Ativo { get; set; }
     public DateTime CriadoEm { get; set; }
 }

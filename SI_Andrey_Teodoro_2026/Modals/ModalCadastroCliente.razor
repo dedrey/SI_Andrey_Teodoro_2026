@@ -1,5 +1,6 @@
 ﻿@inject IClienteService ClienteService
 @inject ICidadeService CidadeService
+@inject ICondicaoPagamentoService CondicaoPagamentoService
 @inject IPaisService PaisService
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
@@ -173,6 +174,22 @@
                                      Variant="Variant.Outlined" Margin="Margin.Dense" FullWidth="true"
                                      Format="N2" Culture="@_culturaBr" Validation="@((decimal v) => LimiteHelper.NaoNegativo(v))" Adornment="Adornment.Start" AdornmentText="R$" Disabled="@Bloqueado(3)" HelperText="@AjudaGrupo(3)" />
                 </MudItem>
+                <MudItem xs="12" sm="6" md="4">
+                    <div class="d-flex align-center gap-1">
+                        <MudAutocomplete MaxItems="null" T="CondicaoPagamentoListDto" Label="Condição de Pagamento"
+                                         Value="@(_condicoes.FirstOrDefault(c => c.Id == _dto.CondicaoPagamentoId))"
+                                         ValueChanged="OnCondicaoAlterada"
+                                         SearchFunc="@((s, ct) => Task.FromResult(string.IsNullOrEmpty(s) ? _condicoes.AsEnumerable() : _condicoes.Where(c => c.CondicaoPagamento.Contains(s, StringComparison.OrdinalIgnoreCase))))"
+                                         ToStringFunc="@(c => c?.CondicaoPagamento ?? "")"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" FullWidth="true" Clearable="true"
+                                         Required="true" RequiredError="Obrigatório"
+                                         ResetValueOnEmptyText="true" CoerceText="false" Disabled="@Bloqueado(3)" HelperText="@AjudaGrupo(3)" />
+                        <MudTooltip Text="Pesquisar condição de pagamento">
+                            <MudIconButton Icon="@Icons.Material.Filled.Search" Color="Color.Primary" Size="Size.Small"
+                                           OnClick="PesquisarCondicao" Disabled="@Bloqueado(3)" />
+                        </MudTooltip>
+                    </div>
+                </MudItem>
             </MudGrid>
         </MudForm>
         @if (_dto.AtualizadoEm.HasValue)
@@ -219,6 +236,7 @@
     private List<CidadeListDto> _cidades = new();
     private CidadeListDto? _cidadeSelecionada;
     private int _brasilId;
+    private List<CondicaoPagamentoListDto> _condicoes = new();
     private readonly System.Globalization.CultureInfo _culturaBr = new("pt-BR");
     private GruposProgressivos _grupos = null!;
     private bool _docSalvo;
@@ -238,6 +256,7 @@
         _grupos = new(() => !_readOnly && !Edicao, ErroGrupo, "a identificação", "o endereço");
         _brasilId = await PaisService.ObterIdBrasilAsync();
         _cidades = (await CidadeService.ObterTodosAtivosSemPaginacaoAsync()).ToList();
+        _condicoes = (await CondicaoPagamentoService.ObterTodosAtivosAsync()).ToList();
         if (DtoEdicao is not null)
         {
             _dto = new ClienteDto
@@ -263,6 +282,8 @@
                 InscricaoEstadual = DtoEdicao.InscricaoEstadual,
                 InscricaoMunicipal = DtoEdicao.InscricaoMunicipal,
                 LimiteCredito = DtoEdicao.LimiteCredito,
+                CondicaoPagamentoId = DtoEdicao.CondicaoPagamentoId,
+                NomeCondicaoPagamento = DtoEdicao.NomeCondicaoPagamento,
                 Ativo = DtoEdicao.Ativo,
                 AtualizadoEm = DtoEdicao.AtualizadoEm,
                 NomeAtualizadoPor = DtoEdicao.NomeAtualizadoPor
@@ -272,6 +293,8 @@
 
             await _cidades.IncluirSeAusenteAsync(_dto.CidadeId, c => c.Id, async id => await CidadeService.ObterPorIdAsync(id) is { } c ? new CidadeListDto { Id = c.Id, NomeCidade = c.NomeCidade, EstadoId = c.EstadoId, PaisId = c.PaisId, Uf = c.Uf } : null);
             if (_dto.CidadeId.HasValue) _cidadeSelecionada = _cidades.FirstOrDefault(c => c.Id == _dto.CidadeId);
+            if (_dto.CondicaoPagamentoId.HasValue && _condicoes.All(c => c.Id != _dto.CondicaoPagamentoId))
+                _condicoes.Add(new CondicaoPagamentoListDto { Id = _dto.CondicaoPagamentoId.Value, CondicaoPagamento = _dto.NomeCondicaoPagamento ?? "" });
         }
         if (_dto.IdOriginal == 0) _dto.Id = await ClienteService.ObterProximoIdAsync();
         _snapshot = DialogServiceExtensions.Snapshot(DadosEditaveis());
@@ -305,6 +328,33 @@
         _cidadeSelecionada = c;
         _dto.CidadeId = c?.Id;
         Alterou(2);
+    }
+
+    private async Task PesquisarCondicao()
+    {
+        var condicao = await DialogService.PesquisarCondicaoPagamentoAsync(CondicaoPagamentoService, _dto.CondicaoPagamentoId, NovaCondicao);
+        if (condicao == null) return;
+        _dto.CondicaoPagamentoId = _condicoes.ObterOuAdicionar(condicao, c => c.Id).Id;
+        Alterou(3);
+    }
+
+    private async Task<CondicaoPagamentoListDto?> NovaCondicao()
+    {
+        var opts = new DialogOptions { CloseOnEscapeKey = false, BackdropClick = false, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ModalCadastroCondicaoPagamento>("Nova Condição de Pagamento", opts);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false } || result.Data is not int id) return null;
+        var vinculada = _condicoes.FirstOrDefault(c => c.Id == _dto.CondicaoPagamentoId);
+        _condicoes = (await CondicaoPagamentoService.ObterTodosAtivosAsync()).ToList();
+        if (vinculada != null && _condicoes.All(c => c.Id != vinculada.Id)) _condicoes.Add(vinculada);
+        return _condicoes.FirstOrDefault(c => c.Id == id);
+    }
+
+    private void OnCondicaoAlterada(CondicaoPagamentoListDto? c)
+    {
+        if (c?.Id == _dto.CondicaoPagamentoId) return;
+        _dto.CondicaoPagamentoId = c?.Id;
+        Alterou(3);
     }
 
     private async Task<CidadeListDto?> NovaCidade()
@@ -357,6 +407,7 @@
         3 when _dto.TipoPessoa == "PJ" && TelefoneHelper.ValidarObrigatorio(_dto.Celular, _dto.Estrangeiro) is string erro => $"Celular: {erro}.",
         3 when ValidarEmail(_dto.Email) is string erro => $"E-mail: {erro}.",
         3 when _dto.LimiteCredito < 0 => "O limite de crédito não pode ser negativo.",
+        3 when !_dto.CondicaoPagamentoId.HasValue => "Selecione a condição de pagamento.",
         _ => null
     };
     private string? AjudaNome => Edicao || DocOk ? null : _dto.Estrangeiro ? "Informe o documento estrangeiro primeiro." : $"Informe um {(_dto.TipoPessoa == "PF" ? "CPF" : "CNPJ")} válido primeiro.";

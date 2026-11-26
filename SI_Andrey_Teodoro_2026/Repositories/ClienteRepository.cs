@@ -47,6 +47,7 @@ public class ClienteRepository : BaseRepository, IClienteRepository
                                   CONCAT(ci.cidade, ' (', es.uf, ')') AS NomeCidade,
                                   c.telefone, c.email,
                                   c.limite_credito         AS LimiteCredito,
+                                  c.condicao_pagamento_id  AS CondicaoPagamentoId,
                                   c.ativo,
                                   c.criado_em AS CriadoEm
                           FROM clientes c
@@ -81,7 +82,8 @@ public class ClienteRepository : BaseRepository, IClienteRepository
             @"SELECT id,
                      nome_razaosocial     AS NomeRazaoSocial,
                      tipo_pessoa          AS TipoPessoa,
-                     cpf_cnpj             AS CpfCnpj
+                     cpf_cnpj             AS CpfCnpj,
+                     condicao_pagamento_id AS CondicaoPagamentoId
               FROM clientes WHERE ativo = TRUE ORDER BY nome_razaosocial");
     }
 
@@ -104,6 +106,8 @@ public class ClienteRepository : BaseRepository, IClienteRepository
                      c.inscricao_estadual     AS InscricaoEstadual,
                      c.inscricao_municipal    AS InscricaoMunicipal,
                      c.limite_credito         AS LimiteCredito,
+                     c.condicao_pagamento_id  AS CondicaoPagamentoId,
+                     cp.condicao_pagamento    AS NomeCondicaoPagamento,
                      c.celular,
                      c.ativo,
                      c.criado_em     AS CriadoEm,
@@ -111,6 +115,7 @@ public class ClienteRepository : BaseRepository, IClienteRepository
                      ua.nome         AS NomeAtualizadoPor
               FROM clientes c
               LEFT JOIN cidades  ci ON ci.id = c.cidade_id
+              LEFT JOIN condicoes_pagamentos cp ON cp.id = c.condicao_pagamento_id
               LEFT JOIN usuarios ua ON ua.id = c.atualizado_por
               WHERE c.id = @id", new { id });
     }
@@ -123,12 +128,12 @@ public class ClienteRepository : BaseRepository, IClienteRepository
                 (id, tipo_pessoa, sexo, estrangeiro, nome_razaosocial, apelido_nomefantasia,
                  cpf_cnpj, documento_estrangeiro, cidade_id,
                  endereco, numero, complemento, bairro, cep, telefone, celular, email,
-                 inscricao_estadual, inscricao_municipal, limite_credito, ativo)
+                 inscricao_estadual, inscricao_municipal, limite_credito, condicao_pagamento_id, ativo)
               VALUES
                 (@Id, @TipoPessoa, @Sexo, @Estrangeiro, @NomeRazaoSocial, @ApelidoNomeFantasia,
                  @CpfCnpj, @DocumentoEstrangeiro, @CidadeId,
                  @Endereco, @Numero, @Complemento, @Bairro, @Cep, @Telefone, @Celular, @Email,
-                 @InscricaoEstadual, @InscricaoMunicipal, @LimiteCredito, @Ativo)",
+                 @InscricaoEstadual, @InscricaoMunicipal, @LimiteCredito, @CondicaoPagamentoId, @Ativo)",
             new
             {
                 dto.Id,
@@ -151,6 +156,7 @@ public class ClienteRepository : BaseRepository, IClienteRepository
                 dto.InscricaoEstadual,
                 dto.InscricaoMunicipal,
                 dto.LimiteCredito,
+                dto.CondicaoPagamentoId,
                 dto.Ativo
             }));
         return dto.Id;
@@ -180,6 +186,7 @@ public class ClienteRepository : BaseRepository, IClienteRepository
                   inscricao_estadual    = @InscricaoEstadual,
                   inscricao_municipal   = @InscricaoMunicipal,
                   limite_credito        = @LimiteCredito,
+                  condicao_pagamento_id = @CondicaoPagamentoId,
                   atualizado_em         = NOW()
               WHERE id = @IdOriginal",
             new
@@ -203,7 +210,8 @@ public class ClienteRepository : BaseRepository, IClienteRepository
                 dto.Email,
                 dto.InscricaoEstadual,
                 dto.InscricaoMunicipal,
-                dto.LimiteCredito
+                dto.LimiteCredito,
+                dto.CondicaoPagamentoId
             });
     }
 

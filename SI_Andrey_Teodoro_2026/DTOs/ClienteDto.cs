@@ -42,6 +42,8 @@ public class ClienteDto
     [MaxLength(20)] public string? InscricaoEstadual { get; set; }
     [MaxLength(20)] public string? InscricaoMunicipal { get; set; }
     public decimal LimiteCredito { get; set; } = 0;
+    public int? CondicaoPagamentoId { get; set; }
+    public string? NomeCondicaoPagamento { get; set; }
     public bool Ativo { get; set; } = true;
     public DateTime? AtualizadoEm { get; set; }
     public string? NomeAtualizadoPor { get; set; }

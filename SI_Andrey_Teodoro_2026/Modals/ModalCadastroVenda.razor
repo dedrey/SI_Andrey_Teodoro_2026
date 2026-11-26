@@ -341,12 +341,12 @@
 
     private void OnClienteAlterado(int? clienteId)
     {
+        if (clienteId == _dto.ClienteId) return;
         _dto.ClienteId = clienteId;
-        if (!clienteId.HasValue)
-        {
-            _dto.CondicaoPagamentoId = null;
-            _dto.DescontoPercentualAplicado = 0;
-        }
+        var condicaoCliente = _clientes.FirstOrDefault(c => c.Id == clienteId)?.CondicaoPagamentoId;
+        var condicao = _condicoes.FirstOrDefault(c => c.Id == condicaoCliente && c.Ativo);
+        _dto.CondicaoPagamentoId = condicao?.Id;
+        _dto.DescontoPercentualAplicado = condicao?.DescontoPercentual ?? 0;
         RecalcularTotais();
     }
 

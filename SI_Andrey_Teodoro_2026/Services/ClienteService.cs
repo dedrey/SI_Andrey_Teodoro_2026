@@ -47,6 +47,8 @@ public class ClienteService : BaseService<ClienteDto, ClienteListDto>, IClienteS
             InscricaoEstadual = c.InscricaoEstadual,
             InscricaoMunicipal = c.InscricaoMunicipal,
             LimiteCredito = c.LimiteCredito,
+            CondicaoPagamentoId = c.CondicaoPagamentoId,
+            NomeCondicaoPagamento = c.NomeCondicaoPagamento,
             Ativo = c.Ativo,
             AtualizadoEm = c.AtualizadoEm,
             NomeAtualizadoPor = c.NomeAtualizadoPor
@@ -91,6 +93,8 @@ public class ClienteService : BaseService<ClienteDto, ClienteListDto>, IClienteS
                 return (false, erroTamanho, 0);
             if (dto.LimiteCredito < 0)
                 return (false, "O limite de crédito não pode ser negativo.", 0);
+            if (!dto.CondicaoPagamentoId.HasValue)
+                return (false, "Selecione a condição de pagamento.", 0);
 
             if (dto.TipoPessoa == "PJ" && string.IsNullOrWhiteSpace(dto.Celular))
                 return (false, "Celular é obrigatório para Pessoa Jurídica.", 0);

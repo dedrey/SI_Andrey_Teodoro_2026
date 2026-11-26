@@ -200,6 +200,7 @@ CREATE TABLE clientes (
   inscricao_estadual    VARCHAR(20),
   inscricao_municipal   VARCHAR(20),
   limite_credito        DECIMAL(14,2)    NOT NULL DEFAULT 0,
+  condicao_pagamento_id INT NULL,
   ativo                 BOOLEAN          NOT NULL DEFAULT TRUE,
   criado_em             DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
   criado_por            INT NULL,
@@ -648,6 +649,9 @@ ALTER TABLE movimentacoes_estoque
 
 ALTER TABLE fornecedores
   ADD CONSTRAINT fk_fornecedores_condicao FOREIGN KEY (condicao_pagamento_id) REFERENCES condicoes_pagamentos(id) ON DELETE SET NULL;
+
+ALTER TABLE clientes
+  ADD CONSTRAINT fk_clientes_condicao FOREIGN KEY (condicao_pagamento_id) REFERENCES condicoes_pagamentos(id) ON DELETE SET NULL;
 
 ALTER TABLE vendas
   ADD CONSTRAINT fk_vendas_nfe FOREIGN KEY (nfe_id) REFERENCES nfes(id) ON DELETE SET NULL;
