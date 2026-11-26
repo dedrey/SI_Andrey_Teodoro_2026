@@ -74,6 +74,7 @@ public class CompraItemDto
     public decimal DescontoUnitario { get; set; }
     public decimal ValorDesconto { get; set; }
     public decimal DescontoPercentual { get; set; }
+    public bool DescontoOrigemPercentual { get; set; }
     public decimal ValorTotal => Helpers.ValorHelper.BrutoLinha(Quantidade, ValorUnitario) - ValorDesconto;
 
     public decimal CustoUnitarioEfetivo { get; set; }

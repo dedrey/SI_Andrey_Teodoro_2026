@@ -77,7 +77,8 @@ public partial class ComprasPage : BasePage<CompraListDto, CompraDto>
     private static decimal CustoTotal(CompraListDto compra, List<CompraItemListDto> itens, CompraItemListDto item)
     {
         var custo = Math.Round(item.CustoUnitarioEfetivo * item.Quantidade, 2);
-        if (!ReferenceEquals(item, itens[^1])) return custo;
+        var sobra = ValorHelper.IndiceMaiorTamanho(itens.Select(i => (i.TamanhoOrdem, i.ValorTotal, i.Id)).ToList());
+        if (!ReferenceEquals(item, itens[sobra])) return custo;
         var diferenca = compra.ValorTotal - itens.Sum(i => Math.Round(i.CustoUnitarioEfetivo * i.Quantidade, 2));
         return Math.Abs(diferenca) <= 0.01m * itens.Count ? custo + diferenca : custo;
     }

@@ -211,6 +211,12 @@ public class CompraService : BaseService<CompraDto, CompraListDto>, ICompraServi
                 if (item.DescontoPercentual < 0 || item.DescontoPercentual > 100)
                     return (false, $"{Desc(item)}: desconto deve estar entre 0% e 100%.", 0);
 
+                if (item.DescontoOrigemPercentual)
+                {
+                    item.ValorDesconto = ValorHelper.DescontoLinhaPorPercentual(item.Quantidade, item.ValorUnitario, item.DescontoPercentual);
+                    item.DescontoUnitario = ValorHelper.DescontoUnitarioPorLinha(item.ValorDesconto, item.Quantidade, item.ValorUnitario, item.DescontoPercentual);
+                    continue;
+                }
                 // Desc. Unit. é a fonte da verdade. O % digitado só é mantido se gerar exatamente esse Desc. Unit.
                 if (ValorHelper.DescontoPorPercentual(item.ValorUnitario, item.DescontoPercentual) != item.DescontoUnitario)
                     item.DescontoPercentual = ValorHelper.PercentualPorDesconto(item.ValorUnitario, item.DescontoUnitario);
@@ -229,7 +235,8 @@ public class CompraService : BaseService<CompraDto, CompraListDto>, ICompraServi
             if (dto.ValorTotal < 0)
                 return (false, "O total da compra não pode ser negativo.", 0);
 
-            RatearCusto(itensValidos, dto.ValorFrete + dto.ValorSeguro + dto.ValorOutrosAcrescimos);
+            var ordemTamanhos = await _repo.ObterOrdemTamanhosAsync(itensValidos.Select(i => i.ProdutoVariacaoId));
+            RatearCusto(itensValidos, dto.ValorFrete + dto.ValorSeguro + dto.ValorOutrosAcrescimos, ordemTamanhos);
 
             var parcelasGerar = new List<CompraParcelaDto>();
 
@@ -422,19 +429,18 @@ public class CompraService : BaseService<CompraDto, CompraListDto>, ICompraServi
         return decimal.TryParse(texto, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : 0;
     }
 
-    private static void RatearCusto(List<CompraItemDto> itens, decimal acrescimos)
+    private static void RatearCusto(List<CompraItemDto> itens, decimal acrescimos, Dictionary<int, int> ordemTamanhos)
     {
         var baseValor = itens.Sum(i => i.ValorTotal);
-        var baseQtd = itens.Sum(i => i.Quantidade);
+        var pesos = itens.Select(i => baseValor > 0 ? i.ValorTotal : i.Quantidade).ToList();
+        var sobra = ValorHelper.IndiceMaiorTamanho(itens
+            .Select((i, n) => (ordemTamanhos.GetValueOrDefault(i.ProdutoVariacaoId), i.ValorTotal, n)).ToList());
+        var partes = ValorHelper.Ratear(acrescimos, pesos, sobra);
 
-        foreach (var i in itens)
+        for (var n = 0; n < itens.Count; n++)
         {
-            var proporcao = baseValor > 0
-                ? i.ValorTotal / baseValor
-                : (decimal)i.Quantidade / baseQtd;
-
-            var custoTotalItem = i.ValorTotal + acrescimos * proporcao;
-            i.CustoUnitarioEfetivo = Math.Round(custoTotalItem / i.Quantidade, 4);
+            var i = itens[n];
+            i.CustoUnitarioEfetivo = Math.Round((i.ValorTotal + partes[n]) / i.Quantidade, 4);
         }
     }
 

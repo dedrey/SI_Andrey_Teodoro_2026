@@ -197,7 +197,7 @@
                             <MudNumericField T="decimal" Value="context.ValorUnitario" ValueChanged="@((decimal v) => OnValorAlterado(context, v))"
                                              HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense"
                                              Adornment="Adornment.Start" AdornmentText="R$" Class="input-direita mt-0"
-                                             Format="N4" Culture="@_culturaBr" FullWidth="true" Disabled="@LinhaBloqueada(context)"
+                                             Format="N2" Culture="@_culturaBr" FullWidth="true" Disabled="@LinhaBloqueada(context)"
                                              Error="@(context.ValorUnitario < 0)" ErrorText="@LimiteHelper.Negativo" />
                         </MudTd>
                         <MudTd>
@@ -212,7 +212,7 @@
                             <MudNumericField T="decimal" Value="context.DescontoUnitario" ValueChanged="@((decimal v) => OnDescontoValorAlterado(context, v))"
                                              HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense"
                                              Adornment="Adornment.Start" AdornmentText="R$" Class="input-direita mt-0"
-                                             Format="N4" Culture="@_culturaBr" FullWidth="true" Disabled="@LinhaBloqueada(context)"
+                                             Format="N2" Culture="@_culturaBr" FullWidth="true" Disabled="@LinhaBloqueada(context)"
                                              Validation="@(new Func<decimal, string?>(v => ErroDescontoValor(context, v)))"
                                              Error="@(ErroDescontoValor(context, context.DescontoUnitario) != null)" ErrorText="@ErroDescontoValor(context, context.DescontoUnitario)" />
                         </MudTd>
@@ -435,7 +435,7 @@
             _produtosSelecionados[item] = _produtos.FirstOrDefault(p => item.ProdutoId > 0 ? p.Id == item.ProdutoId : p.Produto == item.NomeProduto);
         }
         OrdenarItens();
-        RecalcularTotais();
+        if (!SomenteLeitura) RecalcularTotais();
         _snapshot = DialogServiceExtensions.Snapshot(DadosEditaveis());
     }
 
@@ -465,7 +465,6 @@
     private Dictionary<string, int> _ordemTamanhos = new();
     private CompraItemDto? _focarQuantidade;
     private readonly Dictionary<CompraItemDto, ProdutoListDto?> _produtosSelecionados = new();
-    private readonly Dictionary<CompraItemDto, bool> _ultimoDescontoPercentual = new();
     private bool CabecalhoBloqueado => _dto.Itens.Any(i => !i.Removido);
     private bool ImportarXmlVisivel => !SomenteLeitura && !CabecalhoBloqueado;
     private (bool visivel, bool importando)? _estadoTitulo;
@@ -702,8 +701,14 @@
 
             foreach (var variacao in grade.Variacoes)
             {
-                if (_dto.Itens.Any(i => i.ProdutoVariacaoId == variacao.IdOriginal))
+                var existente = _dto.Itens.FirstOrDefault(i => i.ProdutoVariacaoId == variacao.IdOriginal);
+                if (existente != null)
                 {
+                    if (grade.Preco.HasValue)
+                    {
+                        existente.ValorUnitario = ValorHelper.Unit(grade.Preco.Value);
+                        SincronizarDesconto(existente);
+                    }
                     if (!edicao) Snackbar.Add($"{grade.Produto.Produto} / {variacao.Cor} / {variacao.Tamanho} já estava na compra", Severity.Info);
                     continue;
                 }
@@ -714,7 +719,8 @@
                     NomeProduto = grade.Produto.Produto,
                     Cor = variacao.Cor,
                     Tamanho = variacao.Tamanho,
-                    Quantidade = 1
+                    Quantidade = 1,
+                    ValorUnitario = ValorHelper.Unit(grade.Preco ?? 0)
                 };
                 _dto.Itens.Add(novo);
                 _produtosSelecionados[novo] = grade.Produto;
@@ -754,7 +760,6 @@
         _dto.Itens.Remove(item);
         _produtosSelecionados.Remove(item);
         _camposQuantidade.Remove(item);
-        _ultimoDescontoPercentual.Remove(item);
         RecalcularTotais();
         StateHasChanged();
     }
@@ -774,25 +779,25 @@
     private void OnDescontoPercentualAlterado(CompraItemDto item, decimal percentual)
     {
         item.DescontoPercentual = ValorHelper.Perc(percentual);
-        _ultimoDescontoPercentual[item] = true;
+        item.DescontoOrigemPercentual = true;
         SincronizarDesconto(item);
         RecalcularTotais();
     }
     private void OnDescontoValorAlterado(CompraItemDto item, decimal valor)
     {
         item.DescontoUnitario = ValorHelper.Unit(valor);
-        _ultimoDescontoPercentual[item] = false;
+        item.DescontoOrigemPercentual = false;
         SincronizarDesconto(item);
         RecalcularTotais();
     }
     // O campo digitado por último é a fonte; só o outro é recalculado (nunca o digitado).
     private void SincronizarDesconto(CompraItemDto item)
     {
-        if (_ultimoDescontoPercentual.GetValueOrDefault(item))
-            item.DescontoUnitario = ValorHelper.DescontoPorPercentual(item.ValorUnitario, item.DescontoPercentual);
-        else
+        if (!item.DescontoOrigemPercentual)
             item.DescontoPercentual = ValorHelper.PercentualPorDesconto(item.ValorUnitario, item.DescontoUnitario);
         item.ValorDesconto = DescontoLimitado(item);
+        if (item.DescontoOrigemPercentual)
+            item.DescontoUnitario = ValorHelper.DescontoUnitarioPorLinha(item.ValorDesconto, item.Quantidade, item.ValorUnitario, item.DescontoPercentual);
     }
     private static bool DescontoInvalido(CompraItemDto item) =>
         item.DescontoUnitario < 0 || item.DescontoUnitario > item.ValorUnitario;
@@ -808,6 +813,8 @@
     // Desconto da linha = Round(Qtde × DescUnit, 2); DescUnit inválido é limitado a [0, preço] só para os totais.
     private decimal DescontoLimitado(CompraItemDto item) => SomenteLeitura
         ? item.ValorDesconto
+        : item.DescontoOrigemPercentual
+        ? ValorHelper.DescontoLinhaPorPercentual(item.Quantidade, Math.Max(item.ValorUnitario, 0), Math.Clamp(item.DescontoPercentual, 0, 100))
         : ValorHelper.DescontoLinha(item.Quantidade, Math.Clamp(item.DescontoUnitario, 0, Math.Max(item.ValorUnitario, 0)));
     private decimal TotalItem(CompraItemDto item) => SomenteLeitura
         ? item.ValorTotal

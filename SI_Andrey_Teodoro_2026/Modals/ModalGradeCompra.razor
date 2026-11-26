@@ -16,12 +16,20 @@
             <div class="mb-2" style="border:1px solid #e0e0e0;border-radius:8px;padding:6px 10px;">
                 <div class="d-flex align-center justify-space-between mb-1" style="gap:16px;">
                     <MudText Typo="Typo.subtitle2" Style="font-weight:700;">@g.Produto.Produto</MudText>
-                    @if (!ModoEdicao)
-                    {
-                        <MudTooltip Text="Remover produto da lista">
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _grades.Remove(g))" />
-                        </MudTooltip>
-                    }
+                    <div class="d-flex align-center" style="gap:8px;">
+                        <div style="width:150px;">
+                            <MudNumericField T="decimal?" Value="g.Preco" ValueChanged="@((decimal? v) => g.Preco = v.HasValue ? ValorHelper.Unit(v.Value) : null)"
+                                             Label="Preço unit." HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                             Adornment="Adornment.Start" AdornmentText="R$" Class="input-direita mt-0" Min="0m"
+                                             Format="N2" Culture="@_culturaBr" FullWidth="true" Disabled="@(g.Variacoes.Count == 0)" />
+                        </div>
+                        @if (!ModoEdicao)
+                        {
+                            <MudTooltip Text="Remover produto da lista">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _grades.Remove(g))" />
+                            </MudTooltip>
+                        }
+                    </div>
                 </div>
                 @if (g.Variacoes.Count == 0)
                 {
@@ -93,6 +101,7 @@
     {
         public ProdutoListDto Produto { get; set; } = null!;
         public List<ProdutoVariacaoDto> Variacoes { get; set; } = new();
+        public decimal? Preco { get; set; }
     }
 
     private record Eixo(int Id, string Nome);
@@ -103,6 +112,7 @@
         public List<ProdutoVariacaoDto> Variacoes { get; init; } = new();
         public List<Eixo> Cores { get; init; } = new();
         public HashSet<int> Marcadas { get; } = new();
+        public decimal? Preco { get; set; }
     }
 
     private bool ModoEdicao => VariacoesMarcadas != null;
@@ -112,6 +122,7 @@
     private bool _carregando;
     private readonly List<Grade> _grades = new();
     private Dictionary<int, int> _ordemTamanhos = new();
+    private readonly System.Globalization.CultureInfo _culturaBr = new("pt-BR");
 
     protected override async Task OnInitializedAsync()
     {
@@ -180,14 +191,16 @@
         MudDialog.Close(DialogResult.Ok(_grades.Select(g => new ResultadoGrade
         {
             Produto = g.Produto,
-            Variacoes = g.Variacoes.Where(v => g.Marcadas.Contains(v.IdOriginal)).ToList()
+            Variacoes = g.Variacoes.Where(v => g.Marcadas.Contains(v.IdOriginal)).ToList(),
+            Preco = g.Preco
         }).ToList()));
     }
 
     private object DadosEditaveis() => _grades.Select(g => new
     {
         ProdutoId = g.Produto.Id,
-        Marcadas = g.Marcadas.OrderBy(id => id).ToList()
+        Marcadas = g.Marcadas.OrderBy(id => id).ToList(),
+        g.Preco
     }).ToList();
     private Task Fechar() => DialogService.FecharComConfirmacaoAsync(MudDialog, false, _snapshot, DadosEditaveis());
 }

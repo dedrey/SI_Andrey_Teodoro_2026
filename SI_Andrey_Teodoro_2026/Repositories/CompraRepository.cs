@@ -148,6 +148,7 @@ public class CompraRepository : BaseRepository, ICompraRepository
                      p.produto                 AS NomeProduto,
                      pv.cor                    AS Cor,
                      pv.tamanho                AS Tamanho,
+                     COALESCE(t.ordem, 0)      AS TamanhoOrdem,
                      ci.quantidade,
                      ci.valor_unitario         AS ValorUnitario,
                      ci.desconto_unitario      AS DescontoUnitario,
@@ -158,9 +159,21 @@ public class CompraRepository : BaseRepository, ICompraRepository
               FROM compras_itens ci
               INNER JOIN produto_variacoes pv ON pv.id = ci.produto_variacao_id
               INNER JOIN produtos          p  ON p.id  = pv.produto_id
+              LEFT JOIN  tamanhos          t  ON t.id = pv.tamanho_id OR (pv.tamanho_id IS NULL AND t.nome = pv.tamanho)
               WHERE ci.compra_id = @compraId
               ORDER BY p.produto, pv.cor, pv.tamanho", new { compraId });
         return result.ToList();
+    }
+
+    public async Task<Dictionary<int, int>> ObterOrdemTamanhosAsync(IEnumerable<int> variacaoIds)
+    {
+        using var conn = _factory.CreateConnection();
+        var result = await conn.QueryAsync(
+            @"SELECT pv.id AS Id, COALESCE(t.ordem, 0) AS Ordem
+              FROM produto_variacoes pv
+              LEFT JOIN tamanhos t ON t.id = pv.tamanho_id OR (pv.tamanho_id IS NULL AND t.nome = pv.tamanho)
+              WHERE pv.id IN @ids", new { ids = variacaoIds.Distinct().ToList() });
+        return result.ToDictionary(r => (int)Convert.ToInt32(r.Id), r => (int)Convert.ToInt32(r.Ordem));
     }
 
     public async Task<int> InserirAsync(CompraDto dto, IDbTransaction tx)
