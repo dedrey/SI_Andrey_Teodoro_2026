@@ -1,0 +1,118 @@
+@inject IDialogService DialogService
+@inject INfeService NfeService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@Icons.Material.Filled.AssignmentReturn" Color="Color.Error" />
+            <MudText Typo="Typo.h6">Cancelar Venda #@Dto.VendaId — Devolução</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <div style="background:#fff3e0;border:1px solid #ffcc80;border-radius:8px;padding:10px 14px;margin-bottom:14px;">
+            <div class="d-flex align-center gap-2">
+                <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" Size="Size.Small" />
+                <MudText Typo="Typo.body2" Style="color:#e65100;">
+                    @($"NF Nº {Dto.NumeroNfe:D6}/{Dto.SerieNfe} — {Dto.NomeCliente}. Será gerada uma NF de devolução (entrada), o estoque será devolvido e o valor abaterá as parcelas em aberto da venda; o que exceder vira estorno em Contas a Pagar.")
+                </MudText>
+            </div>
+        </div>
+
+        <MudTable Items="@Dto.Itens" Dense="true" Hover="true" Elevation="0" Style="border:0.5px solid #e0e0e0;border-radius:6px;">
+            <HeaderContent>
+                <MudTh Style="font-weight:600;">Produto</MudTh>
+                <MudTh Style="font-weight:600;">Cor / Tamanho</MudTh>
+                <MudTh Style="font-weight:600;text-align:center;">Vendida</MudTh>
+                <MudTh Style="font-weight:600;text-align:center;">Já devolvida</MudTh>
+                <MudTh Style="font-weight:600;text-align:center;width:130px;">A devolver</MudTh>
+                <MudTh Style="font-weight:600;text-align:right;">Valor Unit.</MudTh>
+                <MudTh Style="font-weight:600;text-align:right;">Total</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="item">
+                <MudTd Style="font-weight:600;">@item.NomeProduto</MudTd>
+                <MudTd>@item.Cor / @item.Tamanho</MudTd>
+                <MudTd Style="text-align:center;">@item.QuantidadeVendida</MudTd>
+                <MudTd Style="text-align:center;">@item.QuantidadeDevolvida</MudTd>
+                <MudTd Style="text-align:center;">
+                    <MudNumericField T="int" Value="item.QuantidadeDevolver" ValueChanged="@((int v) => AlterarQuantidade(item, v))"
+                                     Min="0" Max="item.Saldo" Disabled="@(item.Saldo == 0 || _salvando)"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                </MudTd>
+                <MudTd Style="text-align:right;">R$ @item.ValorUnitarioDevolucao.ToString("N2")</MudTd>
+                <MudTd Style="text-align:right;font-weight:600;">R$ @ValorItem(item).ToString("N2")</MudTd>
+            </RowTemplate>
+        </MudTable>
+
+        <div class="d-flex justify-end mt-2 mb-3">
+            <MudText Typo="Typo.subtitle1" Style="font-weight:700;color:#1a237e;">Total a devolver: R$ @_valores.Sum().ToString("N2")</MudText>
+        </div>
+
+        <MudTextField @bind-Value="_motivo"
+                      Label="Motivo"
+                      Variant="Variant.Outlined"
+                      Lines="3"
+                      MaxLength="255"
+                      Counter="255"
+                      FullWidth="true"
+                      Immediate="true"
+                      Required="true"
+                      RequiredError="Informe o motivo"
+                      Disabled="_salvando"
+                      HelperText="@(MotivoCurto ? $"Mínimo de {NfeHelper.TamanhoMinimoMotivo} caracteres ({_motivo.Trim().Length}/{NfeHelper.TamanhoMinimoMotivo})." : null)" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" OnClick="Fechar" Disabled="_salvando">Voltar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error"
+                   StartIcon="@Icons.Material.Filled.AssignmentReturn"
+                   OnClick="Confirmar"
+                   Disabled="@(_salvando || MotivoCurto || !Dto.Itens.Any(i => i.QuantidadeDevolver > 0))"
+                   Style="font-weight:700;">
+            @(_salvando ? "Gerando devolução..." : "Confirmar Devolução")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter, EditorRequired] public DevolucaoVendaDto Dto { get; set; } = null!;
+
+    private string? _snapshot;
+    private string _motivo = string.Empty;
+    private bool _salvando;
+    private decimal[] _valores = Array.Empty<decimal>();
+    private bool MotivoCurto => _motivo.Trim().Length < NfeHelper.TamanhoMinimoMotivo;
+
+    protected override void OnInitialized()
+    {
+        Recalcular();
+        _snapshot = DialogServiceExtensions.Snapshot(new { Dto.Itens, _motivo });
+    }
+
+    private void AlterarQuantidade(DevolucaoItemDto item, int valor)
+    {
+        item.QuantidadeDevolver = Math.Clamp(valor, 0, item.Saldo);
+        Recalcular();
+    }
+
+    private void Recalcular() => _valores = NfeHelper.ValoresDevolucao(Dto);
+
+    private decimal ValorItem(DevolucaoItemDto item)
+    {
+        var indice = Dto.Itens.IndexOf(item);
+        return indice >= 0 && indice < _valores.Length ? _valores[indice] : 0;
+    }
+
+    private async Task Confirmar()
+    {
+        if (MotivoCurto || !Dto.Itens.Any(i => i.QuantidadeDevolver > 0)) return;
+        _salvando = true;
+        Dto.Motivo = _motivo;
+        var (sucesso, mensagem, _) = await NfeService.DevolverVendaAsync(Dto);
+        _salvando = false;
+        Snackbar.Add(mensagem, sucesso ? Severity.Success : Severity.Error);
+        if (sucesso) MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    private Task Fechar() => DialogService.FecharComConfirmacaoAsync(MudDialog, false, _snapshot, new { Dto.Itens, _motivo });
+}

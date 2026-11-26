@@ -37,22 +37,17 @@ public partial class NotasFiscaisPage : BaseListagemPage<NfeListDto>
         await DialogService.ShowAsync<ModalVisualizarNfe>("Nota Fiscal", param, opts);
     }
 
-    private async Task Cancelar(int id)
+    private async Task Cancelar(NfeListDto nfe)
     {
-        var param = new DialogParameters<ConfirmDialog>
+        var param = new DialogParameters<ModalCancelamentoNfe>
         {
-            { x => x.Titulo, "Confirmar cancelamento" },
-            { x => x.Mensagem, "Deseja cancelar esta Nota Fiscal? A venda voltará a ficar disponível para gerar uma nova NF." },
-            { x => x.TextoBotao, "Cancelar NF" },
-            { x => x.CorBotao, Color.Error }
+            { x => x.NfeId, nfe.Id },
+            { x => x.Numero, nfe.Numero },
+            { x => x.VendaId, nfe.VendaId }
         };
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar", param,
-            new DialogOptions { CloseOnEscapeKey = false, BackdropClick = false, MaxWidth = MaxWidth.Small });
+        var dialog = await DialogService.ShowAsync<ModalCancelamentoNfe>("Cancelar Nota Fiscal", param,
+            new DialogOptions { CloseOnEscapeKey = false, BackdropClick = false, MaxWidth = MaxWidth.Small, FullWidth = true });
         if ((await dialog.Result) is { Canceled: false })
-        {
-            var (sucesso, mensagem) = await NfeService.CancelarAsync(id);
-            Snackbar.Add(mensagem, sucesso ? Severity.Success : Severity.Error);
-            if (sucesso) await CarregarDados();
-        }
+            await CarregarDados();
     }
 }

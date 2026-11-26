@@ -15,6 +15,12 @@ public class VendaListDto
     public int NumeroParcelas { get; set; }
     public string StatusVenda { get; set; } = string.Empty;
     public string? MotivoCancelamento { get; set; }
+    public int? NfeId { get; set; }
+    public string? StatusNfe { get; set; }
+    public int QuantidadeVendida { get; set; }
+    public int QuantidadeDevolvida { get; set; }
+    public string? SituacaoDevolucao => QuantidadeDevolvida <= 0 ? null
+        : QuantidadeDevolvida >= QuantidadeVendida ? "DEVOLVIDA" : "DEVOLVIDA PARCIAL";
     public DateTime CriadoEm { get; set; }
 }
 

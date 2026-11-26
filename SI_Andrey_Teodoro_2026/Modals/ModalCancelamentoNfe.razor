@@ -1,0 +1,66 @@
+@inject IDialogService DialogService
+@inject INfeService NfeService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" />
+            <MudText Typo="Typo.h6">Cancelar Nota Fiscal Nº @Numero.ToString("D6")</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudText Class="mb-4" Style="color:#666;">
+            @(VendaId.HasValue
+                ? $"A venda #{VendaId} voltará a ficar disponível para gerar uma nova NF. Informe o motivo do cancelamento; ele ficará salvo na nota."
+                : "Informe o motivo do cancelamento; ele ficará salvo na nota.")
+        </MudText>
+        <MudTextField @bind-Value="_motivo"
+                      Label="Motivo do cancelamento"
+                      Variant="Variant.Outlined"
+                      Lines="3"
+                      MaxLength="255"
+                      Counter="255"
+                      FullWidth="true"
+                      Immediate="true"
+                      Required="true"
+                      RequiredError="Informe o motivo"
+                      HelperText="@(MotivoCurto ? $"Mínimo de {NfeHelper.TamanhoMinimoMotivo} caracteres ({_motivo.Trim().Length}/{NfeHelper.TamanhoMinimoMotivo})." : null)" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" OnClick="Fechar" Disabled="_cancelando">Voltar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error"
+                   StartIcon="@Icons.Material.Filled.Cancel"
+                   OnClick="Confirmar"
+                   Disabled="@(_cancelando || MotivoCurto)"
+                   Style="font-weight:700;">
+            @(_cancelando ? "Cancelando..." : "Cancelar NF")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int NfeId { get; set; }
+    [Parameter] public int Numero { get; set; }
+    [Parameter] public int? VendaId { get; set; }
+
+    private string? _snapshot;
+    private string _motivo = string.Empty;
+    private bool _cancelando;
+    private bool MotivoCurto => _motivo.Trim().Length < NfeHelper.TamanhoMinimoMotivo;
+
+    protected override void OnInitialized() => _snapshot = DialogServiceExtensions.Snapshot(_motivo);
+
+    private async Task Confirmar()
+    {
+        if (MotivoCurto) return;
+        _cancelando = true;
+        var (sucesso, mensagem) = await NfeService.CancelarAsync(NfeId, _motivo);
+        _cancelando = false;
+        Snackbar.Add(mensagem, sucesso ? Severity.Success : Severity.Error);
+        if (sucesso) MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    private Task Fechar() => DialogService.FecharComConfirmacaoAsync(MudDialog, false, _snapshot, _motivo);
+}

@@ -19,4 +19,6 @@ public interface IContaReceberRepository
     Task<decimal> ObterTotalRecebidoDaVendaAsync(int vendaId);
     Task<List<ContaReceberRecebidoVendaDto>> ObterRecebidoPorContaDaVendaAsync(int vendaId, IDbTransaction tx);
     Task CancelarPorVendaAsync(int vendaId, IDbTransaction tx);
+    Task<List<ContaReceberAbertaVendaDto>> ObterAbertasDaVendaParaAbaterAsync(int vendaId, IDbTransaction tx);
+    Task AbaterAsync(int id, decimal valorOriginal, decimal valorSaldo, string status, IDbTransaction tx);
 }

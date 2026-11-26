@@ -1,5 +1,15 @@
 ﻿<div class="nfe-print-area">
     <div class="invoice-paper">
+        @if (Nfe.StatusNfe == "CANCELADA")
+        {
+            <div class="invoice-cancelada">
+                <div class="invoice-cancelada-titulo">CANCELADA</div>
+                @if (!string.IsNullOrWhiteSpace(Nfe.MotivoCancelamento))
+                {
+                    <div>Motivo: @Nfe.MotivoCancelamento</div>
+                }
+            </div>
+        }
         <div class="invoice-header">
             <div>
                 <div class="invoice-title">@Nfe.NomeEmitente</div>
@@ -12,13 +22,38 @@
             </div>
             <div style="text-align:right;">
                 <div class="invoice-title" style="white-space:nowrap;">NOTA FISCAL Nº @Nfe.Numero.ToString("D6")</div>
-                <div>Série @Nfe.Serie</div>
+                <div>Série @Nfe.Serie — @(Nfe.TipoOperacao == "ENTRADA" ? "ENTRADA" : "SAÍDA")</div>
                 <div>Emissão: @Nfe.DataEmissao.ToString("dd/MM/yyyy HH:mm")</div>
             </div>
         </div>
 
         <div class="invoice-section">
-            <div class="invoice-section-title">Destinatário</div>
+            <div class="invoice-section-title">Dados Fiscais</div>
+            <div class="invoice-fiscal">
+                <div><span class="invoice-rotulo">Natureza da operação</span>@(Nfe.NaturezaOperacao ?? "—")</div>
+                <div><span class="invoice-rotulo">CFOP</span>@(Nfe.Cfop ?? "—")</div>
+                <div><span class="invoice-rotulo">Tipo</span>@(Nfe.TipoOperacao == "ENTRADA" ? "Entrada" : "Saída")</div>
+                <div><span class="invoice-rotulo">Finalidade</span>@(Nfe.Finalidade == "DEVOLUCAO" ? "Devolução" : "Normal")</div>
+            </div>
+            <div style="margin-top:4px;"><span class="invoice-rotulo">Chave de acesso</span><span style="font-family:monospace;">@(string.IsNullOrWhiteSpace(Nfe.ChaveAcesso) ? "—" : ChaveNfeHelper.Formatar(Nfe.ChaveAcesso))</span></div>
+            @if (Nfe.NfeReferenciadaId.HasValue || !string.IsNullOrWhiteSpace(Nfe.ChaveReferenciada))
+            {
+                <div style="margin-top:4px;">
+                    <span class="invoice-rotulo">NF referenciada</span>
+                    @if (Nfe.NumeroReferenciada.HasValue)
+                    {
+                        <span>@($"Nº {Nfe.NumeroReferenciada.Value:D6} Série {Nfe.SerieReferenciada}" + (Nfe.VendaIdReferenciada.HasValue ? $" (Venda #{Nfe.VendaIdReferenciada})" : ""))</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Nfe.ChaveReferenciada))
+                    {
+                        <span style="font-family:monospace;margin-left:6px;">@ChaveNfeHelper.Formatar(Nfe.ChaveReferenciada)</span>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="invoice-section">
+            <div class="invoice-section-title">@(Nfe.Finalidade == "DEVOLUCAO" ? "Remetente (cliente)" : "Destinatário")</div>
             <div>@Nfe.NomeCliente @(string.IsNullOrWhiteSpace(Nfe.CpfCnpjCliente) ? "" : $"— {DocumentoHelper.FormatarDocumento(Nfe.CpfCnpjCliente)}")</div>
             <div>@Nfe.EnderecoCliente</div>
         </div>
@@ -88,6 +123,14 @@
             </div>
         }
 
+        @if (!string.IsNullOrWhiteSpace(Nfe.InformacoesComplementares))
+        {
+            <div class="invoice-section">
+                <div class="invoice-section-title">Informações complementares</div>
+                <div style="white-space:pre-wrap;">@Nfe.InformacoesComplementares</div>
+            </div>
+        }
+
         <div class="totais">
             <div class="totais-box">
                 <div class="totais-linha"><span>Subtotal dos produtos</span><span>R$ @Nfe.ValorProdutos.ToString("N2")</span></div>
@@ -124,6 +167,36 @@
     .invoice-title {
         font-size: 1.2rem;
         font-weight: 700;
+    }
+
+    .invoice-cancelada {
+        border: 2px solid #c62828;
+        color: #c62828;
+        border-radius: 6px;
+        padding: 8px 12px;
+        margin-bottom: 14px;
+        text-align: center;
+        font-size: 0.85rem;
+    }
+
+    .invoice-cancelada-titulo {
+        font-size: 1.4rem;
+        font-weight: 700;
+        letter-spacing: 4px;
+    }
+
+    .invoice-fiscal {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 24px;
+    }
+
+    .invoice-rotulo {
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        color: #888;
+        font-weight: 700;
+        margin-right: 6px;
     }
 
     .invoice-disclaimer {

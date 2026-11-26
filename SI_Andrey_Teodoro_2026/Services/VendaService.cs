@@ -30,6 +30,8 @@ public class VendaService : BaseService<VendaDto, VendaListDto>, IVendaService
     }
 
     protected override string NomeEntidade => "Venda";
+    private const string MensagemVendaComNf =
+        "Esta venda possui NF emitida e não pode ser cancelada diretamente. Cancele a NF antes ou faça a devolução.";
 
     public Task<PaginacaoDto<VendaListDto>> ObterTodosAsync(FiltroConsultaDto filtro)
         => _repo.ObterTodosAsync(filtro);
@@ -52,6 +54,10 @@ public class VendaService : BaseService<VendaDto, VendaListDto>, IVendaService
             ValorDesconto = v.ValorDesconto,
             ValorTotal = v.ValorTotal,
             StatusVenda = v.StatusVenda,
+            NfeId = v.NfeId,
+            StatusNfe = v.StatusNfe,
+            QuantidadeVendida = v.QuantidadeVendida,
+            QuantidadeDevolvida = v.QuantidadeDevolvida,
             CriadoEm = v.CriadoEm,
             AtualizadoEm = v.AtualizadoEm,
             Itens = itens.Select(i => new VendaItemDto
@@ -325,6 +331,7 @@ public class VendaService : BaseService<VendaDto, VendaListDto>, IVendaService
             var venda = await _repo.ObterPorIdAsync(vendaId);
             if (venda == null) return (false, "Venda não encontrada.");
             if (venda.StatusVenda == "CANCELADA") return (false, "Venda já está cancelada.");
+            if (venda.StatusNfe == "EMITIDA") return (false, MensagemVendaComNf);
 
             var itensSaida = venda.StatusVenda == "FINALIZADA" && venda.MovimentacaoId.HasValue
                 ? await _movRepo.ObterItensPorMovimentacaoAsync(venda.MovimentacaoId.Value)
@@ -333,6 +340,9 @@ public class VendaService : BaseService<VendaDto, VendaListDto>, IVendaService
             using var conn = _factory.CreateConnection();
             if (conn.State != ConnectionState.Open) conn.Open();
             using var tx = conn.BeginTransaction();
+
+            if (await _repo.TravarEObterStatusNfeAsync(vendaId, tx) == "EMITIDA")
+                return (false, MensagemVendaComNf);
 
             if (itensSaida.Count > 0)
             {

@@ -1,4 +1,5 @@
-﻿using Dapper;
+﻿using System.Data;
+using Dapper;
 using SI_Andrey_Teodoro_2026.Data;
 using SI_Andrey_Teodoro_2026.DTOs;
 using SI_Andrey_Teodoro_2026.Helpers;
@@ -19,7 +20,9 @@ public class NfeRepository : BaseRepository, INfeRepository
         var where = new List<string>();
         if (!string.IsNullOrWhiteSpace(filtro.Busca))
             where.Add(@"(c.nome_razaosocial LIKE @Busca
+                      OR f.razaosocial LIKE @Busca
                       OR e.nome_razaosocial LIKE @Busca
+                      OR n.chave_acesso LIKE @Busca
                       OR CAST(n.numero AS CHAR) = @BuscaExata
                       OR CAST(n.id AS CHAR) = @BuscaExata)");
         where.Add(filtro.StatusFiltro switch
@@ -38,12 +41,26 @@ public class NfeRepository : BaseRepository, INfeRepository
 
         var sqlCount = $@"SELECT COUNT(*) FROM nfes n
                           INNER JOIN emitentes e ON e.id = n.emitente_id
-                          INNER JOIN clientes  c ON c.id = n.cliente_id
+                          LEFT JOIN clientes  c ON c.id = n.cliente_id
+                          LEFT JOIN fornecedores f ON f.id = n.fornecedor_id
                           {whereClause}";
 
         var sqlData = $@"SELECT n.id, n.numero, n.serie, n.data_emissao AS DataEmissao,
+                                 n.chave_acesso AS ChaveAcesso,
+                                 n.tipo_operacao AS TipoOperacao,
+                                 n.finalidade AS Finalidade,
+                                 n.cfop AS Cfop,
+                                 n.nfe_referenciada_id AS NfeReferenciadaId,
+                                 r.numero AS NumeroReferenciada,
+                                 r.serie AS SerieReferenciada,
+                                 r.venda_id AS VendaIdReferenciada,
+                                 EXISTS (SELECT 1 FROM nfes d
+                                         WHERE d.nfe_referenciada_id = n.id
+                                           AND d.finalidade = 'DEVOLUCAO'
+                                           AND d.status_nfe <> 'CANCELADA') AS PossuiDevolucao,
+                                 n.motivo_cancelamento AS MotivoCancelamento,
                                  e.nome_razaosocial AS NomeEmitente,
-                                 c.nome_razaosocial AS NomeCliente,
+                                 COALESCE(c.nome_razaosocial, f.razaosocial, '') AS NomeCliente,
                                  n.venda_id AS VendaId,
                                  t.razaosocial AS NomeTransportadora,
                                  n.status_nfe AS StatusNfe,
@@ -51,8 +68,10 @@ public class NfeRepository : BaseRepository, INfeRepository
                                  n.criado_em AS CriadoEm
                           FROM nfes n
                           INNER JOIN emitentes e ON e.id = n.emitente_id
-                          INNER JOIN clientes  c ON c.id = n.cliente_id
+                          LEFT JOIN clientes  c ON c.id = n.cliente_id
+                          LEFT JOIN fornecedores f ON f.id = n.fornecedor_id
                           LEFT JOIN transportadoras t ON t.id = n.transportadora_id
+                          LEFT JOIN nfes r ON r.id = n.nfe_referenciada_id
                           {whereClause}
                           ORDER BY {orderBy} LIMIT @Limit OFFSET @Offset";
 
@@ -75,6 +94,18 @@ public class NfeRepository : BaseRepository, INfeRepository
         using var conn = _factory.CreateConnection();
         var nfe = await conn.QueryFirstOrDefaultAsync<Nfe>(
             @"SELECT n.id, n.numero, n.serie,
+                     n.chave_acesso AS ChaveAcesso,
+                     n.tipo_operacao AS TipoOperacao,
+                     n.finalidade AS Finalidade,
+                     n.cfop AS Cfop,
+                     n.natureza_operacao AS NaturezaOperacao,
+                     n.nfe_referenciada_id AS NfeReferenciadaId,
+                     r.numero AS NumeroReferenciada,
+                     r.serie AS SerieReferenciada,
+                     COALESCE(n.chave_referenciada, r.chave_acesso) AS ChaveReferenciada,
+                     r.venda_id AS VendaIdReferenciada,
+                     n.motivo_cancelamento AS MotivoCancelamento,
+                     n.informacoes_complementares AS InformacoesComplementares,
                      n.data_emissao AS DataEmissao, n.data_saida AS DataSaida,
                      n.emitente_id AS EmitenteId,
                      e.nome_razaosocial AS NomeEmitente, e.cnpj AS CnpjEmitente,
@@ -85,7 +116,7 @@ public class NfeRepository : BaseRepository, INfeRepository
                      e.regime_tributario AS RegimeTributarioEmitente,
                      n.cliente_id AS ClienteId,
                      c.nome_razaosocial AS NomeCliente, c.cpf_cnpj AS CpfCnpjCliente,
-                     c.estrangeiro AS EstrangeiroCliente,
+                     COALESCE(c.estrangeiro, 0) AS EstrangeiroCliente,
                      c.endereco AS EnderecoCliente, c.numero AS NumeroCliente,
                      c.complemento AS ComplementoCliente, c.bairro AS BairroCliente, c.cep AS CepCliente,
                      cc.cidade AS CidadeCliente, ec.uf AS UfCliente, pc.pais AS PaisCliente,
@@ -104,7 +135,7 @@ public class NfeRepository : BaseRepository, INfeRepository
               INNER JOIN emitentes e ON e.id = n.emitente_id
               LEFT  JOIN cidades   ce ON ce.id = e.cidade_id
               LEFT  JOIN estados   ee ON ee.id = ce.estado_id
-              INNER JOIN clientes  c ON c.id = n.cliente_id
+              LEFT  JOIN clientes  c ON c.id = n.cliente_id
               LEFT  JOIN cidades   cc ON cc.id = c.cidade_id
               LEFT  JOIN estados   ec ON ec.id = cc.estado_id
               LEFT  JOIN paises    pc ON pc.id = ec.pais_id
@@ -113,6 +144,7 @@ public class NfeRepository : BaseRepository, INfeRepository
               LEFT  JOIN estados   et ON et.id = ct.estado_id
               LEFT  JOIN vendas    v ON v.id = n.venda_id
               LEFT  JOIN condicoes_pagamentos cp ON cp.id = v.condicao_pagamento_id
+              LEFT  JOIN nfes      r ON r.id = n.nfe_referenciada_id
               WHERE n.id = @id", new { id });
 
         if (nfe == null) return null;
@@ -137,6 +169,18 @@ public class NfeRepository : BaseRepository, INfeRepository
             Id = nfe.Id,
             Numero = nfe.Numero,
             Serie = nfe.Serie,
+            ChaveAcesso = nfe.ChaveAcesso,
+            TipoOperacao = nfe.TipoOperacao,
+            Finalidade = nfe.Finalidade,
+            Cfop = nfe.Cfop,
+            NaturezaOperacao = nfe.NaturezaOperacao,
+            NfeReferenciadaId = nfe.NfeReferenciadaId,
+            NumeroReferenciada = nfe.NumeroReferenciada,
+            SerieReferenciada = nfe.SerieReferenciada,
+            ChaveReferenciada = nfe.ChaveReferenciada,
+            VendaIdReferenciada = nfe.VendaIdReferenciada,
+            MotivoCancelamento = nfe.MotivoCancelamento,
+            InformacoesComplementares = nfe.InformacoesComplementares,
             DataEmissao = nfe.DataEmissao,
             DataSaida = nfe.DataSaida,
             EmitenteId = nfe.EmitenteId,
@@ -247,51 +291,154 @@ public class NfeRepository : BaseRepository, INfeRepository
         { Itens = itens.ToList(), TotalItens = total, Pagina = filtro.Pagina, TamanhoPagina = filtro.TamanhoPagina };
     }
 
-    public async Task<List<VendaItemParaNfeDto>> ObterItensVendaParaNfeAsync(int vendaId)
+    private const string SqlItensVenda =
+        @"SELECT vi.id AS VendaItemId,
+                 COALESCE(t.ordem, 0) AS TamanhoOrdem,
+                 vi.produto_variacao_id AS ProdutoVariacaoId,
+                 p.produto AS NomeProduto,
+                 pv.cor AS Cor, pv.tamanho AS Tamanho,
+                 p.unidade_medida_id AS UnidadeMedidaId,
+                 u.unidade_medida AS SiglaUnidade,
+                 vi.quantidade AS Quantidade,
+                 vi.valor_unitario AS ValorUnitario,
+                 vi.valor_desconto AS ValorDesconto,
+                 vi.valor_total AS ValorTotal
+          FROM vendas_itens vi
+          INNER JOIN produto_variacoes pv ON pv.id = vi.produto_variacao_id
+          INNER JOIN produtos p ON p.id = pv.produto_id
+          INNER JOIN unidades_medida u ON u.id = p.unidade_medida_id
+          LEFT JOIN tamanhos t ON t.id = pv.tamanho_id OR (pv.tamanho_id IS NULL AND t.nome = pv.tamanho)
+          WHERE vi.venda_id = @vendaId
+          ORDER BY p.produto, pv.cor, COALESCE(t.ordem, 0), pv.tamanho, vi.id";
+
+    public async Task<List<VendaItemParaNfeDto>> ObterItensVendaParaNfeAsync(int vendaId, IDbTransaction? tx = null)
     {
+        if (tx != null)
+            return (await tx.Connection!.QueryAsync<VendaItemParaNfeDto>(SqlItensVenda, new { vendaId }, tx)).ToList();
         using var conn = _factory.CreateConnection();
-        var result = await conn.QueryAsync<VendaItemParaNfeDto>(
-            @"SELECT vi.produto_variacao_id AS ProdutoVariacaoId,
-                     p.produto AS NomeProduto,
-                     pv.cor AS Cor, pv.tamanho AS Tamanho,
-                     p.unidade_medida_id AS UnidadeMedidaId,
-                     u.unidade_medida AS SiglaUnidade,
-                     vi.quantidade AS Quantidade,
-                     vi.valor_unitario AS ValorUnitario,
-                     vi.valor_desconto AS ValorDesconto,
-                     vi.valor_total AS ValorTotal
-              FROM vendas_itens vi
-              INNER JOIN produto_variacoes pv ON pv.id = vi.produto_variacao_id
-              INNER JOIN produtos p ON p.id = pv.produto_id
-              INNER JOIN unidades_medida u ON u.id = p.unidade_medida_id
-              WHERE vi.venda_id = @vendaId
-              ORDER BY p.produto, pv.cor, pv.tamanho", new { vendaId });
-        return result.ToList();
+        return (await conn.QueryAsync<VendaItemParaNfeDto>(SqlItensVenda, new { vendaId })).ToList();
     }
 
-    public async Task<int> ProximoNumeroAsync(int emitenteId, short serie)
+    private const string SqlQuantidadesDevolvidas =
+        @"SELECT np.venda_item_id AS VendaItemId, COALESCE(SUM(np.quantidade), 0) AS Quantidade
+          FROM nfes_produtos np
+          INNER JOIN nfes nd ON nd.id = np.nfe_id
+          INNER JOIN vendas_itens vi ON vi.id = np.venda_item_id
+          WHERE vi.venda_id = @vendaId
+            AND nd.finalidade = 'DEVOLUCAO'
+            AND nd.status_nfe <> 'CANCELADA'
+          GROUP BY np.venda_item_id";
+
+    private class QuantidadeDevolvidaRow
     {
-        using var conn = _factory.CreateConnection();
-        return await conn.ExecuteScalarAsync<int>(
-            "SELECT COALESCE(MAX(numero), 0) + 1 FROM nfes WHERE emitente_id = @emitenteId AND serie = @serie",
-            new { emitenteId, serie });
+        public int VendaItemId { get; set; }
+        public decimal Quantidade { get; set; }
     }
 
-    public async Task<int> InserirAsync(NfeDto dto, List<NfeProdutoDto> itens)
+    public async Task<Dictionary<int, int>> ObterQuantidadesDevolvidasAsync(int vendaId, IDbTransaction? tx = null)
     {
+        IEnumerable<QuantidadeDevolvidaRow> linhas;
+        if (tx != null)
+            linhas = await tx.Connection!.QueryAsync<QuantidadeDevolvidaRow>(SqlQuantidadesDevolvidas, new { vendaId }, tx);
+        else
+        {
+            using var conn = _factory.CreateConnection();
+            linhas = await conn.QueryAsync<QuantidadeDevolvidaRow>(SqlQuantidadesDevolvidas, new { vendaId });
+        }
+        return linhas.ToDictionary(l => l.VendaItemId, l => (int)l.Quantidade);
+    }
+
+    private const string SqlValorDevolvido =
+        @"SELECT COALESCE(SUM(nd.valor_total), 0)
+          FROM nfes nd
+          INNER JOIN nfes nv ON nv.id = nd.nfe_referenciada_id
+          WHERE nv.venda_id = @vendaId
+            AND nd.finalidade = 'DEVOLUCAO'
+            AND nd.status_nfe <> 'CANCELADA'";
+
+    public async Task<decimal> ObterValorDevolvidoAsync(int vendaId, IDbTransaction? tx = null)
+    {
+        if (tx != null)
+            return await tx.Connection!.ExecuteScalarAsync<decimal>(SqlValorDevolvido, new { vendaId }, tx);
         using var conn = _factory.CreateConnection();
-        var proximoId = await conn.ExecuteScalarAsync<int>(
+        return await conn.ExecuteScalarAsync<decimal>(SqlValorDevolvido, new { vendaId });
+    }
+
+    public async Task<NfeDto?> ObterCabecalhoAsync(int id, IDbTransaction? tx = null)
+    {
+        const string sql =
+            @"SELECT n.id, n.numero, n.serie, n.emitente_id AS EmitenteId, n.cliente_id AS ClienteId,
+                     n.venda_id AS VendaId, n.status_nfe AS StatusNfe, n.finalidade AS Finalidade,
+                     n.tipo_operacao AS TipoOperacao, n.valor_total AS ValorTotal
+              FROM nfes n
+              WHERE n.id = @id";
+        if (tx != null)
+            return await tx.Connection!.QueryFirstOrDefaultAsync<NfeDto>(sql + " FOR UPDATE", new { id }, tx);
+        using var conn = _factory.CreateConnection();
+        return await conn.QueryFirstOrDefaultAsync<NfeDto>(sql, new { id });
+    }
+
+    public async Task<bool> ExisteNfeEmitidaDaVendaAsync(int vendaId, IDbTransaction tx)
+    {
+        return await tx.Connection!.ExecuteScalarAsync<int>(
+            @"SELECT COUNT(*) FROM nfes
+              WHERE venda_id = @vendaId AND finalidade = 'NORMAL' AND status_nfe = 'EMITIDA'",
+            new { vendaId }, tx) > 0;
+    }
+
+    public async Task<bool> ExisteDevolucaoAsync(int nfeId, IDbTransaction tx)
+    {
+        return await tx.Connection!.ExecuteScalarAsync<int>(
+            @"SELECT COUNT(*) FROM nfes
+              WHERE nfe_referenciada_id = @nfeId AND finalidade = 'DEVOLUCAO' AND status_nfe <> 'CANCELADA'",
+            new { nfeId }, tx) > 0;
+    }
+
+    public async Task<DadosFiscaisNfeDto> ObterDadosFiscaisAsync(int emitenteId, int clienteId, IDbTransaction tx)
+    {
+        return await tx.Connection!.QueryFirstOrDefaultAsync<DadosFiscaisNfeDto>(
+            @"SELECT ee.uf AS UfEmitente, e.cnpj AS CnpjEmitente,
+                     (SELECT ec.uf FROM clientes c
+                      LEFT JOIN cidades cc ON cc.id = c.cidade_id
+                      LEFT JOIN estados ec ON ec.id = cc.estado_id
+                      WHERE c.id = @clienteId) AS UfCliente,
+                     COALESCE((SELECT c.estrangeiro FROM clientes c WHERE c.id = @clienteId), 0) AS EstrangeiroCliente
+              FROM emitentes e
+              LEFT JOIN cidades ce ON ce.id = e.cidade_id
+              LEFT JOIN estados ee ON ee.id = ce.estado_id
+              WHERE e.id = @emitenteId", new { emitenteId, clienteId }, tx)
+            ?? new DadosFiscaisNfeDto();
+    }
+
+    public async Task<int> ProximoNumeroAsync(int emitenteId, short serie, IDbTransaction tx)
+    {
+        await tx.Connection!.ExecuteScalarAsync<int?>(
+            "SELECT id FROM emitentes WHERE id = @emitenteId FOR UPDATE", new { emitenteId }, tx);
+        return await tx.Connection!.ExecuteScalarAsync<int>(
+            @"SELECT COALESCE(MAX(numero), 0) + 1 FROM nfes
+              WHERE emitente_id = @emitenteId AND serie = @serie
+              FOR UPDATE",
+            new { emitenteId, serie }, tx);
+    }
+
+    public async Task<int> InserirAsync(NfeDto dto, List<NfeProdutoDto> itens, IDbTransaction tx)
+    {
+        var conn = tx.Connection!;
+        var novoId = await conn.ExecuteScalarAsync<int>(
             @"INSERT INTO nfes
-                (numero, serie, data_emissao, data_saida, emitente_id, cliente_id,
-                 venda_id, transportadora_id, tipo_operacao, status_nfe,
+                (chave_acesso, numero, serie, data_emissao, data_saida, emitente_id, cliente_id,
+                 venda_id, transportadora_id, tipo_operacao, finalidade, nfe_referenciada_id,
+                 cfop, natureza_operacao, status_nfe, informacoes_complementares,
                  valor_produtos, valor_desconto, valor_total)
               VALUES
-                (@Numero, @Serie, @DataEmissao, @DataSaida, @EmitenteId, @ClienteId,
-                 @VendaId, @TransportadoraId, 'SAIDA', @StatusNfe,
+                (@ChaveAcesso, @Numero, @Serie, @DataEmissao, @DataSaida, @EmitenteId, @ClienteId,
+                 @VendaId, @TransportadoraId, @TipoOperacao, @Finalidade, @NfeReferenciadaId,
+                 @Cfop, @NaturezaOperacao, @StatusNfe, @InformacoesComplementares,
                  @ValorProdutos, @ValorDesconto, @ValorTotal);
               SELECT LAST_INSERT_ID();",
             new
             {
+                dto.ChaveAcesso,
                 dto.Numero,
                 dto.Serie,
                 dto.DataEmissao,
@@ -300,53 +447,61 @@ public class NfeRepository : BaseRepository, INfeRepository
                 dto.ClienteId,
                 dto.VendaId,
                 dto.TransportadoraId,
+                dto.TipoOperacao,
+                dto.Finalidade,
+                dto.NfeReferenciadaId,
+                dto.Cfop,
+                dto.NaturezaOperacao,
                 dto.StatusNfe,
+                dto.InformacoesComplementares,
                 dto.ValorProdutos,
                 dto.ValorDesconto,
                 dto.ValorTotal
-            });
+            }, tx);
 
         var numeroItem = 1;
         foreach (var item in itens)
         {
             await conn.ExecuteAsync(
                 @"INSERT INTO nfes_produtos
-                    (nfe_id, numero_item, produto_variacao_id, descricao_item,
+                    (nfe_id, numero_item, produto_variacao_id, venda_item_id, descricao_item,
                      unidade_medida_id, quantidade, valor_unitario, valor_desconto, valor_total)
                   VALUES
-                    (@nfeId, @numeroItem, @ProdutoVariacaoId, @DescricaoItem,
+                    (@nfeId, @numeroItem, @ProdutoVariacaoId, @VendaItemId, @DescricaoItem,
                      @UnidadeMedidaId, @Quantidade, @ValorUnitario, @ValorDesconto, @ValorTotal)",
                 new
                 {
-                    nfeId = proximoId,
+                    nfeId = novoId,
                     numeroItem,
                     item.ProdutoVariacaoId,
+                    item.VendaItemId,
                     item.DescricaoItem,
                     item.UnidadeMedidaId,
                     item.Quantidade,
                     item.ValorUnitario,
                     item.ValorDesconto,
                     item.ValorTotal
-                });
+                }, tx);
             numeroItem++;
         }
 
-        if (dto.VendaId.HasValue)
+        if (dto.VendaId.HasValue && dto.Finalidade == "NORMAL")
             await conn.ExecuteAsync(
-                "UPDATE vendas SET nfe_id = @proximoId WHERE id = @vendaId",
-                new { proximoId, vendaId = dto.VendaId.Value });
+                "UPDATE vendas SET nfe_id = @novoId, atualizado_em = NOW() WHERE id = @vendaId",
+                new { novoId, vendaId = dto.VendaId.Value }, tx);
 
-        return proximoId;
+        return novoId;
     }
 
-    public async Task AlterarStatusAsync(int id, string status)
+    public async Task CancelarAsync(int id, string motivo, IDbTransaction tx)
     {
-        using var conn = _factory.CreateConnection();
-        await conn.ExecuteAsync(
-            "UPDATE nfes SET status_nfe = @status, atualizado_em = NOW() WHERE id = @id",
-            new { id, status });
-
-        if (status == "CANCELADA")
-            await conn.ExecuteAsync("UPDATE vendas SET nfe_id = NULL WHERE nfe_id = @id", new { id });
+        await tx.Connection!.ExecuteAsync(
+            @"UPDATE nfes
+              SET status_nfe = 'CANCELADA', motivo_cancelamento = @motivo, atualizado_em = NOW()
+              WHERE id = @id",
+            new { id, motivo }, tx);
+        await tx.Connection!.ExecuteAsync(
+            "UPDATE vendas SET nfe_id = NULL, atualizado_em = NOW() WHERE nfe_id = @id",
+            new { id }, tx);
     }
 }

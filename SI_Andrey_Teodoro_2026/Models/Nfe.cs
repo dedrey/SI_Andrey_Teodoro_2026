@@ -5,6 +5,18 @@ public class Nfe
     public int Id { get; set; }
     public int Numero { get; set; }
     public short Serie { get; set; }
+    public string? ChaveAcesso { get; set; }
+    public string TipoOperacao { get; set; } = "SAIDA";
+    public string Finalidade { get; set; } = "NORMAL";
+    public string? Cfop { get; set; }
+    public string? NaturezaOperacao { get; set; }
+    public int? NfeReferenciadaId { get; set; }
+    public int? NumeroReferenciada { get; set; }
+    public short? SerieReferenciada { get; set; }
+    public string? ChaveReferenciada { get; set; }
+    public int? VendaIdReferenciada { get; set; }
+    public string? MotivoCancelamento { get; set; }
+    public string? InformacoesComplementares { get; set; }
     public DateTime DataEmissao { get; set; }
     public DateTime? DataSaida { get; set; }
 
@@ -21,7 +33,7 @@ public class Nfe
     public string? UfEmitente { get; set; }
     public string? RegimeTributarioEmitente { get; set; }
 
-    public int ClienteId { get; set; }
+    public int? ClienteId { get; set; }
     public string? NomeCliente { get; set; }
     public string? CpfCnpjCliente { get; set; }
     public bool EstrangeiroCliente { get; set; }

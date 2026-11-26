@@ -315,4 +315,32 @@ public class ContaReceberRepository : BaseRepository, IContaReceberRepository
               WHERE venda_id = @vendaId",
             new { vendaId }, tx);
     }
+
+    public async Task<List<ContaReceberAbertaVendaDto>> ObterAbertasDaVendaParaAbaterAsync(int vendaId, IDbTransaction tx)
+    {
+        var result = await tx.Connection!.QueryAsync<ContaReceberAbertaVendaDto>(
+            @"SELECT cr.id,
+                     cr.valor_original AS ValorOriginal,
+                     cr.valor_saldo    AS ValorSaldo,
+                     (SELECT COALESCE(SUM(crb.valor_recebido), 0)
+                      FROM contas_receber_baixas crb
+                      WHERE crb.conta_receber_id = cr.id) AS ValorRecebido
+              FROM contas_receber cr
+              WHERE cr.venda_id = @vendaId AND cr.status = 'ABERTA' AND cr.valor_saldo > 0
+              ORDER BY cr.data_vencimento DESC, cr.id DESC
+              FOR UPDATE", new { vendaId }, tx);
+        return result.ToList();
+    }
+
+    public async Task AbaterAsync(int id, decimal valorOriginal, decimal valorSaldo, string status, IDbTransaction tx)
+    {
+        await tx.Connection!.ExecuteAsync(
+            @"UPDATE contas_receber
+              SET valor_original = @valorOriginal,
+                  valor_saldo    = @valorSaldo,
+                  status         = @status,
+                  atualizado_em  = NOW()
+              WHERE id = @id",
+            new { id, valorOriginal, valorSaldo, status }, tx);
+    }
 }

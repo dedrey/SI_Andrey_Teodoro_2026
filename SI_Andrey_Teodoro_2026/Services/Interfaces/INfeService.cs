@@ -9,5 +9,7 @@ public interface INfeService
     Task<IEnumerable<VendaParaNfeDto>> ObterVendasDisponiveisAsync();
     Task<PaginacaoDto<VendaParaNfeDto>> ObterVendasDisponiveisAsync(FiltroConsultaDto filtro);
     Task<(bool sucesso, string mensagem, int id)> GerarAsync(int vendaId, int emitenteId, int? transportadoraId);
-    Task<(bool sucesso, string mensagem)> CancelarAsync(int id);
+    Task<(bool sucesso, string mensagem)> CancelarAsync(int id, string motivo);
+    Task<DevolucaoVendaDto?> ObterDevolucaoVendaAsync(int vendaId);
+    Task<(bool sucesso, string mensagem, int id)> DevolverVendaAsync(DevolucaoVendaDto dto);
 }

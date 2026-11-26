@@ -46,6 +46,8 @@
         <HeaderContent>
             <MudTh Style="font-weight:600;text-align:center;">Nº/Série</MudTh>
             <MudTh Style="font-weight:600;">Emissão</MudTh>
+            <MudTh Style="font-weight:600;">Tipo</MudTh>
+            <MudTh Style="font-weight:600;text-align:center;">CFOP</MudTh>
             <MudTh Style="font-weight:600;">Cliente</MudTh>
             <MudTh Style="font-weight:600;">Emitente</MudTh>
             <MudTh Style="font-weight:600;">Transportadora</MudTh>
@@ -55,8 +57,19 @@
             <MudTh Style="font-weight:600;text-align:center;">Ações</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd Style="text-align:center;font-family:monospace;">@context.Numero.ToString("D6")/@context.Serie</MudTd>
+            <MudTd Style="text-align:center;font-family:monospace;">
+                @context.Numero.ToString("D6")/@context.Serie
+                @if (!string.IsNullOrWhiteSpace(context.ChaveAcesso))
+                {
+                    <div style="font-size:0.68rem;color:#888;white-space:nowrap;">@ChaveNfeHelper.Formatar(context.ChaveAcesso)</div>
+                }
+            </MudTd>
             <MudTd>@context.DataEmissao.ToString("dd/MM/yyyy HH:mm")</MudTd>
+            <MudTd>
+                <div style="font-weight:600;">@(context.TipoOperacao == "ENTRADA" ? "Entrada" : "Saída")</div>
+                <div style="font-size:0.75rem;color:#888;">@(context.Finalidade == "DEVOLUCAO" ? "Devolução" : "Normal")</div>
+            </MudTd>
+            <MudTd Style="text-align:center;font-family:monospace;">@(context.Cfop ?? "—")</MudTd>
             <MudTd>@context.NomeCliente</MudTd>
             <MudTd>@context.NomeEmitente</MudTd>
             <MudTd>@(context.NomeTransportadora ?? "—")</MudTd>
@@ -67,10 +80,22 @@
                         Venda #@context.VendaId
                     </MudChip>
                 }
+                @if (context.NfeReferenciadaId.HasValue)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined" Icon="@Icons.Material.Filled.AssignmentReturn">
+                        @($"Ref. NF {context.NumeroReferenciada:D6}/{context.SerieReferenciada}" + (context.VendaIdReferenciada.HasValue ? $" · Venda #{context.VendaIdReferenciada}" : ""))
+                    </MudChip>
+                }
             </MudTd>
             <MudTd Style="text-align:right;font-weight:600;">R$ @context.ValorTotal.ToString("N2")</MudTd>
             <MudTd Style="text-align:center;">
                 <StatusChip Tipo="TipoStatus.Nfe" Status="@context.StatusNfe" />
+                @if (context.StatusNfe == "CANCELADA" && !string.IsNullOrWhiteSpace(context.MotivoCancelamento))
+                {
+                    <MudTooltip Text="@context.MotivoCancelamento">
+                        <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Style="color:#c62828;vertical-align:middle;" />
+                    </MudTooltip>
+                }
             </MudTd>
             <MudTd Style="text-align:center;">
                 <MudTooltip Text="Visualizar / Imprimir">
@@ -78,10 +103,10 @@
                                    OnClick="@(() => Visualizar(context.Id))" />
                 </MudTooltip>
 
-                @if (context.StatusNfe == "EMITIDA")
+                @if (context.StatusNfe == "EMITIDA" && context.Finalidade != "DEVOLUCAO" && !context.PossuiDevolucao)
                 {
                     <MudTooltip Text="Cancelar">
-                        <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small" OnClick="@(() => Cancelar(context.Id))" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small" OnClick="@(() => Cancelar(context))" />
                     </MudTooltip>
                 }
             </MudTd>

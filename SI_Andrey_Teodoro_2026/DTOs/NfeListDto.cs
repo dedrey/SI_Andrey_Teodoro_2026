@@ -5,6 +5,16 @@ public class NfeListDto
     public int Id { get; set; }
     public int Numero { get; set; }
     public short Serie { get; set; }
+    public string? ChaveAcesso { get; set; }
+    public string TipoOperacao { get; set; } = "SAIDA";
+    public string Finalidade { get; set; } = "NORMAL";
+    public string? Cfop { get; set; }
+    public int? NfeReferenciadaId { get; set; }
+    public int? NumeroReferenciada { get; set; }
+    public short? SerieReferenciada { get; set; }
+    public int? VendaIdReferenciada { get; set; }
+    public bool PossuiDevolucao { get; set; }
+    public string? MotivoCancelamento { get; set; }
     public DateTime DataEmissao { get; set; }
     public string NomeEmitente { get; set; } = string.Empty;
     public string NomeCliente { get; set; } = string.Empty;
@@ -27,6 +37,8 @@ public class VendaParaNfeDto
 }
 public class VendaItemParaNfeDto
 {
+    public int VendaItemId { get; set; }
+    public int TamanhoOrdem { get; set; }
     public int ProdutoVariacaoId { get; set; }
     public string NomeProduto { get; set; } = string.Empty;
     public string Cor { get; set; } = string.Empty;

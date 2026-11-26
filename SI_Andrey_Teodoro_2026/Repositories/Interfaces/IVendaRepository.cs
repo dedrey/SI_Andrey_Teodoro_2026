@@ -13,6 +13,7 @@ public interface IVendaRepository
     Task RemoverItensAsync(int vendaId);
     Task AtualizarStatusAsync(int vendaId, string status, IDbTransaction tx,
         int? movimentacaoId = null, string? motivoCancelamento = null);
+    Task<string?> TravarEObterStatusNfeAsync(int vendaId, IDbTransaction tx);
     Task<int> ObterEstoqueAtualAsync(int variacaoId);
     Task<(decimal PrecoCusto, DateTime? DataUltimaCompra)?> ObterCustoVariacaoAsync(int variacaoId);
     Task<int> InserirContaReceberAsync(int clienteId, int vendaId, string descricao, DateTime vencimento,

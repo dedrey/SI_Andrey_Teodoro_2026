@@ -19,3 +19,11 @@ public class ContaReceberRecebidoVendaDto
     public int ClienteId { get; set; }
     public decimal ValorRecebido { get; set; }
 }
+
+public class ContaReceberAbertaVendaDto
+{
+    public int Id { get; set; }
+    public decimal ValorOriginal { get; set; }
+    public decimal ValorSaldo { get; set; }
+    public decimal ValorRecebido { get; set; }
+}

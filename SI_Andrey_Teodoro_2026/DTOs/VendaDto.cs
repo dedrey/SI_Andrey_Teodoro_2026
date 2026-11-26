@@ -19,6 +19,12 @@ public class VendaDto
     public decimal ValorTotal { get; set; }
 
     public string StatusVenda { get; set; } = "ABERTA";
+    public int? NfeId { get; set; }
+    public string? StatusNfe { get; set; }
+    public int QuantidadeVendida { get; set; }
+    public int QuantidadeDevolvida { get; set; }
+    public string? SituacaoDevolucao => QuantidadeDevolvida <= 0 ? null
+        : QuantidadeDevolvida >= QuantidadeVendida ? "DEVOLVIDA" : "DEVOLVIDA PARCIAL";
     public DateTime CriadoEm { get; set; }
     public DateTime? AtualizadoEm { get; set; }
 

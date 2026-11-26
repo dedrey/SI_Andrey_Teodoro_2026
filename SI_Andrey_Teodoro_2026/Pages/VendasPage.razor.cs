@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using SI_Andrey_Teodoro_2026.Components.Shared;
 using SI_Andrey_Teodoro_2026.DTOs;
 using SI_Andrey_Teodoro_2026.Modals;
 using SI_Andrey_Teodoro_2026.Services.Interfaces;
@@ -9,6 +10,7 @@ namespace SI_Andrey_Teodoro_2026.Pages;
 public partial class VendasPage : BasePage<VendaListDto, VendaDto>
 {
     [Inject] private IVendaService VendaService { get; set; } = null!;
+    [Inject] private INfeService NfeService { get; set; } = null!;
 
     protected override string NomeEntidade => "Venda";
     private bool _recarregarAposRender = false;
@@ -49,6 +51,43 @@ public partial class VendasPage : BasePage<VendaListDto, VendaDto>
         var opts = new DialogOptions { CloseOnEscapeKey = false, BackdropClick = false, MaxWidth = MaxWidth.Small, FullWidth = true };
         var param = new DialogParameters<ModalCancelamentoVenda> { { x => x.VendaId, id } };
         var dialog = await DialogService.ShowAsync<ModalCancelamentoVenda>("Cancelar Venda", param, opts);
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            _recarregarAposRender = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task AbrirCancelamentoFinalizada(int id)
+    {
+        var devolucao = await NfeService.ObterDevolucaoVendaAsync(id);
+        if (devolucao == null)
+        {
+            await AbrirCancelamento(id);
+            return;
+        }
+        if (!devolucao.Itens.Any(i => i.Saldo > 0))
+        {
+            Snackbar.Add("Todos os itens desta venda já foram devolvidos.", Severity.Info);
+            await CarregarDados();
+            return;
+        }
+
+        var confirmacao = new DialogParameters<ConfirmDialog>
+        {
+            { x => x.Titulo, "Venda com NF emitida" },
+            { x => x.Mensagem, "Esta venda possui NF emitida. O cancelamento vai gerar uma NF de devolução. Deseja continuar?" },
+            { x => x.TextoBotao, "Continuar" },
+            { x => x.CorBotao, Color.Error },
+            { x => x.TextoCancelar, "Voltar" }
+        };
+        var dialogConfirmacao = await DialogService.ShowAsync<ConfirmDialog>("Confirmar", confirmacao,
+            new DialogOptions { CloseOnEscapeKey = false, BackdropClick = false, MaxWidth = MaxWidth.Small });
+        if ((await dialogConfirmacao.Result) is not { Canceled: false }) return;
+
+        var opts = new DialogOptions { CloseOnEscapeKey = false, BackdropClick = false, MaxWidth = MaxWidth.Large, FullWidth = true };
+        var param = new DialogParameters<ModalDevolucaoVenda> { { x => x.Dto, devolucao } };
+        var dialog = await DialogService.ShowAsync<ModalDevolucaoVenda>("Devolução da Venda", param, opts);
         if ((await dialog.Result) is { Canceled: false })
         {
             _recarregarAposRender = true;

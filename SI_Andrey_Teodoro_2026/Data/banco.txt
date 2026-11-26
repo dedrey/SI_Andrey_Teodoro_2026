@@ -532,16 +532,20 @@ CREATE TABLE nfes (
   data_emissao      DATETIME      NOT NULL,
   data_saida        DATETIME,
   emitente_id       INT           NOT NULL,
-  cliente_id        INT           NOT NULL,
-  venda_id          INT NULL      UNIQUE,
+  cliente_id        INT NULL,
+  fornecedor_id     INT NULL,
+  venda_id          INT NULL,
+  compra_id         INT NULL,
   transportadora_id INT NULL,
   tipo_operacao     ENUM('SAIDA','ENTRADA') NOT NULL DEFAULT 'SAIDA',
   finalidade        ENUM('NORMAL','DEVOLUCAO') NOT NULL DEFAULT 'NORMAL',
   nfe_referenciada_id INT NULL,
+  chave_referenciada CHAR(44)     NULL,
   cfop              CHAR(4)       NULL,
   natureza_operacao VARCHAR(60)   NULL,
   status_nfe        ENUM('RASCUNHO','EMITIDA','CANCELADA') NOT NULL DEFAULT 'RASCUNHO',
   motivo_cancelamento VARCHAR(255) NULL,
+  informacoes_complementares VARCHAR(500) NULL,
   valor_produtos    DECIMAL(14,2) NOT NULL DEFAULT 0,
   valor_desconto    DECIMAL(14,2) NOT NULL DEFAULT 0,
   valor_total       DECIMAL(14,2) NOT NULL DEFAULT 0,
@@ -554,9 +558,12 @@ CREATE TABLE nfes (
   CONSTRAINT fk_nfes_venda            FOREIGN KEY (venda_id)          REFERENCES vendas(id)          ON DELETE SET NULL,
   CONSTRAINT fk_nfes_transportadora   FOREIGN KEY (transportadora_id) REFERENCES transportadoras(id) ON DELETE SET NULL,
   CONSTRAINT fk_nfes_referenciada     FOREIGN KEY (nfe_referenciada_id) REFERENCES nfes(id)        ON DELETE NO ACTION,
+  CONSTRAINT fk_nfes_fornecedor       FOREIGN KEY (fornecedor_id)     REFERENCES fornecedores(id)    ON DELETE NO ACTION,
+  CONSTRAINT fk_nfes_compra           FOREIGN KEY (compra_id)         REFERENCES compras(id)         ON DELETE SET NULL,
   CONSTRAINT fk_nfes_criado_por       FOREIGN KEY (criado_por)        REFERENCES usuarios(id)        ON DELETE SET NULL,
   CONSTRAINT fk_nfes_atualizado_por   FOREIGN KEY (atualizado_por)    REFERENCES usuarios(id)        ON DELETE SET NULL,
-  CONSTRAINT unique_nfe               UNIQUE (emitente_id, serie, numero)
+  CONSTRAINT unique_nfe               UNIQUE (emitente_id, serie, numero),
+  INDEX idx_nfes_venda (venda_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE nfes_produtos (
@@ -564,6 +571,8 @@ CREATE TABLE nfes_produtos (
   nfe_id              INT           NOT NULL,
   numero_item         INT           NOT NULL,
   produto_variacao_id INT           NOT NULL,
+  venda_item_id       INT NULL,
+  compra_item_id      INT NULL,
   descricao_item      VARCHAR(100)  NOT NULL,
   unidade_medida_id   INT           NOT NULL,
   quantidade          DECIMAL(14,4) NOT NULL,
@@ -574,6 +583,8 @@ CREATE TABLE nfes_produtos (
   CONSTRAINT fk_nfes_prod_nfe      FOREIGN KEY (nfe_id)              REFERENCES nfes(id)              ON DELETE NO ACTION,
   CONSTRAINT fk_nfes_prod_variacao FOREIGN KEY (produto_variacao_id) REFERENCES produto_variacoes(id) ON DELETE NO ACTION,
   CONSTRAINT fk_nfes_prod_unidade  FOREIGN KEY (unidade_medida_id)   REFERENCES unidades_medida(id)   ON DELETE NO ACTION,
+  CONSTRAINT fk_nfes_prod_venda_item  FOREIGN KEY (venda_item_id)  REFERENCES vendas_itens(id)  ON DELETE NO ACTION,
+  CONSTRAINT fk_nfes_prod_compra_item FOREIGN KEY (compra_item_id) REFERENCES compras_itens(id) ON DELETE NO ACTION,
   CONSTRAINT unique_nfe_item       UNIQUE (nfe_id, numero_item)
 ) ENGINE=InnoDB;
 

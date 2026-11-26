@@ -54,17 +54,29 @@ public class VendaRepository : BaseRepository, IVendaRepository
                                 COALESCE(cp.numero_parcelas,       1) AS NumeroParcelas,
                                 v.status_venda                 AS StatusVenda,
                                 v.motivo_cancelamento          AS MotivoCancelamento,
+                                v.nfe_id                       AS NfeId,
+                                nv.status_nfe                  AS StatusNfe,
+                                COALESCE(SUM(vi.quantidade), 0) AS QuantidadeVendida,
+                                (SELECT COALESCE(SUM(np.quantidade), 0)
+                                   FROM nfes_produtos np
+                                   INNER JOIN nfes nd ON nd.id = np.nfe_id
+                                   INNER JOIN vendas_itens vd ON vd.id = np.venda_item_id
+                                   WHERE vd.venda_id = v.id
+                                     AND nd.finalidade = 'DEVOLUCAO'
+                                     AND nd.status_nfe <> 'CANCELADA') AS QuantidadeDevolvida,
                                 v.criado_em                    AS CriadoEm
                          FROM vendas v
                          LEFT JOIN clientes             c  ON c.id  = v.cliente_id
                          LEFT JOIN condicoes_pagamentos cp ON cp.id = v.condicao_pagamento_id
                          LEFT JOIN vendas_itens         vi ON vi.venda_id = v.id
+                         LEFT JOIN nfes                 nv ON nv.id = v.nfe_id
                          {whereClause}
                          GROUP BY v.id, c.nome_razaosocial, cp.condicao_pagamento,
                                   v.valor_subtotal, v.valor_desconto, v.valor_total,
                                   cp.desconto_percentual, cp.acrescimo_percentual,
                                   cp.taxa_juros_percentual, cp.numero_parcelas,
-                                  v.status_venda, v.motivo_cancelamento, v.criado_em
+                                  v.status_venda, v.motivo_cancelamento, v.criado_em,
+                                  v.nfe_id, nv.status_nfe
                          ORDER BY {orderBy}
                          LIMIT @Limit OFFSET @Offset";
 
@@ -97,6 +109,16 @@ public class VendaRepository : BaseRepository, IVendaRepository
                      v.condicao_pagamento_id AS CondicaoPagamentoId,
                      cp.condicao_pagamento   AS NomeCondicao,
                      v.movimentacao_id       AS MovimentacaoId,
+                     v.nfe_id                AS NfeId,
+                     nv.status_nfe           AS StatusNfe,
+                     (SELECT COALESCE(SUM(vq.quantidade), 0) FROM vendas_itens vq WHERE vq.venda_id = v.id) AS QuantidadeVendida,
+                     (SELECT COALESCE(SUM(np.quantidade), 0)
+                      FROM nfes_produtos np
+                      INNER JOIN nfes nd ON nd.id = np.nfe_id
+                      INNER JOIN vendas_itens vd ON vd.id = np.venda_item_id
+                      WHERE vd.venda_id = v.id
+                        AND nd.finalidade = 'DEVOLUCAO'
+                        AND nd.status_nfe <> 'CANCELADA') AS QuantidadeDevolvida,
                      v.valor_subtotal        AS ValorSubtotal,
                      v.desconto_percentual_aplicado AS DescontoPercentualAplicado,
                      v.valor_desconto        AS ValorDesconto,
@@ -107,7 +129,17 @@ public class VendaRepository : BaseRepository, IVendaRepository
               FROM vendas v
               LEFT JOIN clientes            c  ON c.id  = v.cliente_id
               LEFT JOIN condicoes_pagamentos cp ON cp.id = v.condicao_pagamento_id
+              LEFT JOIN nfes                nv ON nv.id = v.nfe_id
               WHERE v.id = @id", new { id });
+    }
+
+    public async Task<string?> TravarEObterStatusNfeAsync(int vendaId, IDbTransaction tx)
+    {
+        return await tx.Connection!.ExecuteScalarAsync<string?>(
+            @"SELECT (SELECT n.status_nfe FROM nfes n WHERE n.id = v.nfe_id)
+              FROM vendas v
+              WHERE v.id = @vendaId
+              FOR UPDATE", new { vendaId }, tx);
     }
 
     public async Task<List<VendaItemListDto>> ObterItensPorVendaAsync(int vendaId)
