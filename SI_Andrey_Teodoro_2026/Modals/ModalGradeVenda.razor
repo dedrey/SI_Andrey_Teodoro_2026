@@ -1,0 +1,135 @@
+@inject IProdutoService ProdutoService
+@inject ITamanhoService TamanhoService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudDialog Class="grade-dialog" ContentClass="grade-dialog-conteudo">
+    <TitleContent>
+        <div class="d-flex align-center">
+            <MudIcon Icon="@Icons.Material.Filled.GridView" Color="Color.Primary" Class="mr-2" />
+            <MudText Typo="Typo.h6">@Produto.Produto — Cor × Tamanho</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_carregando)
+        {
+            <div class="d-flex align-center pa-4" style="color:#999;"><MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />Carregando variações...</div>
+        }
+        else if (_variacoes.Count == 0)
+        {
+            <div class="d-flex align-center gap-2 pa-3" style="background:#fff8e1;border-radius:8px;color:#8a6d00;">
+                <MudIcon Icon="@Icons.Material.Filled.Warning" Size="Size.Small" />
+                <MudText Typo="Typo.body2">Este produto não tem variações ativas.</MudText>
+            </div>
+        }
+        else
+        {
+            <table class="grade-venda">
+                <thead>
+                    <tr>
+                        <th></th>
+                        @foreach (var t in _tamanhos)
+                        {
+                            <th>@t.Nome</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var cor in _cores)
+                    {
+                        <tr>
+                            <td class="grade-venda-cor" title="@cor.Nome">@cor.Nome</td>
+                            @foreach (var t in _tamanhos)
+                            {
+                                var v = _variacoes.FirstOrDefault(x => x.CorId == cor.Id && x.TamanhoId == t.Id);
+                                if (v == null)
+                                {
+                                    <td></td>
+                                    continue;
+                                }
+                                var disponivel = Disponivel(v);
+                                <td>
+                                    <MudNumericField T="int" Value="@_quantidades.GetValueOrDefault(v.IdOriginal)"
+                                                     ValueChanged="@((int q) => _quantidades[v.IdOriginal] = Math.Clamp(q, 0, Math.Max(disponivel, 0)))"
+                                                     Min="0" Max="@Math.Max(disponivel, 0)" HideSpinButtons="true"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" Class="input-direita"
+                                                     AutoFocus="@(v.IdOriginal == _primeiroDisponivel)" Disabled="@(disponivel <= 0)" />
+                                    <div class="grade-venda-estoque" style="@($"color:{(disponivel > 0 ? "#2e7d32" : "#c62828")};")">
+                                        @(disponivel > 0 ? $"{disponivel} disp." : "Sem estoque")
+                                    </div>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (!_variacoes.Any(v => Disponivel(v) > 0))
+            {
+                <MudText Typo="Typo.caption" Style="color:#c62828;">Nenhuma variação deste produto tem estoque disponível.</MudText>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudText Typo="Typo.body2" Class="mr-auto ml-2" Style="color:#666;">Total: @_quantidades.Values.Sum() un.</MudText>
+        <MudButton Variant="Variant.Outlined" OnClick="Fechar" Style="height:40px;">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Confirmar" Disabled="@(!PodeConfirmar)"
+                   StartIcon="@Icons.Material.Filled.Check" Style="height:40px;font-weight:700;">Confirmar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public ProdutoListDto Produto { get; set; } = null!;
+    [Parameter] public Dictionary<int, int> QuantidadesNaVenda { get; set; } = new();
+
+    public class ItemGrade
+    {
+        public ProdutoVariacaoDto Variacao { get; set; } = null!;
+        public int Quantidade { get; set; }
+    }
+
+    private record Eixo(int Id, string Nome);
+
+    private bool _carregando = true;
+    private string? _snapshot;
+    private int? _primeiroDisponivel;
+    private List<ProdutoVariacaoDto> _variacoes = new();
+    private List<Eixo> _cores = new();
+    private List<Eixo> _tamanhos = new();
+    private readonly Dictionary<int, int> _quantidades = new();
+
+    private bool PodeConfirmar => !_carregando && _quantidades.Values.Any(q => q > 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var ordem = (await TamanhoService.ObterTodosAtivosAsync()).ToDictionary(t => t.Id, t => t.Ordem);
+            var dto = await ProdutoService.ObterPorIdAsync(Produto.Id);
+            _variacoes = dto?.Variacoes.Where(v => v.Ativo).ToList() ?? new();
+            _cores = _variacoes.Select(v => new Eixo(v.CorId, v.Cor)).Distinct().OrderBy(c => c.Nome).ToList();
+            _tamanhos = _variacoes.Select(v => new Eixo(v.TamanhoId, v.Tamanho)).Distinct()
+                .OrderBy(t => ordem.GetValueOrDefault(t.Id, int.MaxValue)).ThenBy(t => t.Nome).ToList();
+            _primeiroDisponivel = _cores
+                .SelectMany(c => _tamanhos.Select(t => _variacoes.FirstOrDefault(v => v.CorId == c.Id && v.TamanhoId == t.Id)))
+                .FirstOrDefault(v => v != null && Disponivel(v) > 0)?.IdOriginal;
+        }
+        catch (Exception ex) { Snackbar.Add(ErroBancoHelper.Mensagem(ex, "carregar as variações"), Severity.Error); }
+        finally { _carregando = false; }
+        _snapshot = DialogServiceExtensions.Snapshot(DadosEditaveis());
+    }
+
+    private int Disponivel(ProdutoVariacaoDto v) => v.QuantidadeEstoque - QuantidadesNaVenda.GetValueOrDefault(v.IdOriginal);
+
+    private void Confirmar()
+    {
+        if (!PodeConfirmar) return;
+        MudDialog.Close(DialogResult.Ok(_variacoes
+            .Where(v => _quantidades.GetValueOrDefault(v.IdOriginal) > 0)
+            .Select(v => new ItemGrade { Variacao = v, Quantidade = _quantidades[v.IdOriginal] })
+            .ToList()));
+    }
+
+    private object DadosEditaveis() => _quantidades.Where(q => q.Value > 0).OrderBy(q => q.Key).ToList();
+    private Task Fechar() => DialogService.FecharComConfirmacaoAsync(MudDialog, false, _snapshot, DadosEditaveis());
+}

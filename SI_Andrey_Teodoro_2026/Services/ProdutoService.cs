@@ -55,6 +55,12 @@ public class ProdutoService : BaseService<ProdutoDto, ProdutoListDto>, IProdutoS
     public Task<int> ObterProximoIdAsync()
         => _repo.ObterProximoIdAsync();
 
+    public Task<ProdutoVariacaoListDto?> ObterVariacaoAtivaPorCodigoBarrasAsync(string codigoBarras)
+        => _repo.ObterVariacaoAtivaPorCodigoBarrasAsync(codigoBarras.Trim());
+
+    public Task<ProdutoListDto?> ObterAtivoPorCodigoAsync(string codigo)
+        => _repo.ObterAtivoPorCodigoAsync(codigo.Trim());
+
     public async Task<(bool sucesso, string mensagem, int id)> SalvarAsync(ProdutoDto dto)
     {
         try
@@ -79,6 +85,9 @@ public class ProdutoService : BaseService<ProdutoDto, ProdutoListDto>, IProdutoS
 
             if (!string.IsNullOrWhiteSpace(dto.CodigoBarras) && await _repo.ExisteCodigoBarrasAsync(dto.CodigoBarras, ignorarProduto))
                 return (false, $"Código de barras '{dto.CodigoBarras}' já está em uso em outro produto.", 0);
+
+            if (!string.IsNullOrWhiteSpace(dto.CodigoBarras) && await _repo.ExisteCodigoBarrasVariacaoAsync(dto.CodigoBarras, produtoIgnorar: ignorarProduto))
+                return (false, $"Código de barras '{dto.CodigoBarras}' já está em uso em uma variação de outro produto.", 0);
 
             if (dto.IdOriginal > 0)
             {
@@ -105,6 +114,7 @@ public class ProdutoService : BaseService<ProdutoDto, ProdutoListDto>, IProdutoS
                 return (false, "Adicione ao menos uma variação (cor/tamanho).", 0);
 
             var combinacoesNoLote = new HashSet<(int cor, int tamanho)>();
+            var codigosNoLote = new HashSet<string>();
             foreach (var v in variacoesValidas)
             {
                 if (v.CorId == 0) return (false, "Selecione a cor de uma variação.", 0);
@@ -112,6 +122,21 @@ public class ProdutoService : BaseService<ProdutoDto, ProdutoListDto>, IProdutoS
                 v.Cor = v.Cor.Trim().ToUpperInvariant();
                 v.Tamanho = v.Tamanho.Trim().ToUpperInvariant();
                 if (v.Preco <= 0) return (false, "Variação: preço de venda deve ser maior que zero.", 0);
+
+                v.CodigoBarras = string.IsNullOrWhiteSpace(v.CodigoBarras) ? null : v.CodigoBarras.Trim();
+                if (v.CodigoBarras != null)
+                {
+                    if (DocumentoHelper.ValidarCodigoBarras(v.CodigoBarras) != null)
+                        return (false, $"{v.Cor}/{v.Tamanho}: código de barras deve conter somente dígitos, de 8 a 14 caracteres.", 0);
+                    if (v.CodigoBarras == dto.CodigoBarras)
+                        return (false, $"{v.Cor}/{v.Tamanho}: o código de barras '{v.CodigoBarras}' é igual ao código de barras do produto.", 0);
+                    if (!codigosNoLote.Add(v.CodigoBarras))
+                        return (false, $"O código de barras '{v.CodigoBarras}' está repetido em duas variações deste produto.", 0);
+                    if (await _repo.ExisteCodigoBarrasAsync(v.CodigoBarras, ignorarProduto))
+                        return (false, $"{v.Cor}/{v.Tamanho}: o código de barras '{v.CodigoBarras}' já está em uso como código de outro produto.", 0);
+                    if (await _repo.ExisteCodigoBarrasVariacaoAsync(v.CodigoBarras, v.IdOriginal > 0 ? v.IdOriginal : null))
+                        return (false, $"{v.Cor}/{v.Tamanho}: o código de barras '{v.CodigoBarras}' já está em uso em outra variação.", 0);
+                }
 
                 if (v.PrecoCusto > 0 && v.Preco < v.PrecoCusto && !v.PermiteVendaAbaixoCusto)
                     return (false,

@@ -53,10 +53,11 @@ public static class DialogServiceExtensions
         string? statusFiltro = null,
         Func<Task<TItem?>>? novo = null,
         Func<TItem, int>? obterId = null,
-        int? selecionado = null) where TItem : class
+        int? selecionado = null,
+        string? buscaInicial = null) where TItem : class
     {
         var result = await AbrirPesquisaAsync(dialogService, titulo, buscar, colunas, statusFiltro, novo, obterId,
-            selecionado is > 0 ? new[] { selecionado.Value } : null, false);
+            selecionado is > 0 ? new[] { selecionado.Value } : null, false, buscaInicial);
         return result is { Canceled: false } ? result.Data as TItem : null;
     }
 
@@ -86,7 +87,8 @@ public static class DialogServiceExtensions
         Func<Task<TItem?>>? novo,
         Func<TItem, int>? obterId,
         IEnumerable<int>? selecionados,
-        bool multiSelecao) where TItem : class
+        bool multiSelecao,
+        string? buscaInicial = null) where TItem : class
     {
         var param = new DialogParameters<ModalPesquisa<TItem>>
         {
@@ -97,7 +99,8 @@ public static class DialogServiceExtensions
             { x => x.Novo,                 novo },
             { x => x.ObterId,              obterId },
             { x => x.SelecionadosIniciais, selecionados },
-            { x => x.MultiSelecao,         multiSelecao }
+            { x => x.MultiSelecao,         multiSelecao },
+            { x => x.BuscaInicial,         buscaInicial }
         };
 
         var dialog = await dialogService.ShowAsync<ModalPesquisa<TItem>>(

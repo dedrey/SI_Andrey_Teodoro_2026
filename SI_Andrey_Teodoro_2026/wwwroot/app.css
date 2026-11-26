@@ -123,6 +123,40 @@ input.mud-input-slot, textarea.mud-input-slot {
     justify-content: center;
 }
 
+/* ===== Vendas: grade cor x tamanho com quantidade ===== */
+.grade-venda {
+    border-collapse: separate;
+    border-spacing: 6px 2px;
+}
+
+.grade-venda th {
+    font-weight: 600;
+    font-size: 0.8rem;
+    text-align: center;
+    color: #555;
+}
+
+.grade-venda td {
+    vertical-align: top;
+}
+
+.grade-venda td.grade-venda-cor {
+    font-weight: 600;
+    white-space: nowrap;
+    padding: 10px 8px 0 0;
+}
+
+.grade-venda .mud-input-control {
+    width: 76px;
+    margin-top: 0;
+}
+
+.grade-venda-estoque {
+    font-size: 0.7rem;
+    text-align: center;
+    white-space: nowrap;
+}
+
 /* ===== Compras: tabela "Itens da Compra" ===== */
 .mud-table.tabela-itens-compra table {
     table-layout: fixed;

@@ -4,6 +4,8 @@
 @inject IProdutoService ProdutoService
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <MudDialog>
     <TitleContent>
@@ -47,7 +49,7 @@
                     <div class="d-flex align-center gap-1">
                         <MudAutocomplete MaxItems="null" T="CondicaoPagamentoListDto"
                                          Value="@(_condicoes.FirstOrDefault(c => c.Id == _dto.CondicaoPagamentoId))"
-                                         ValueChanged="@((CondicaoPagamentoListDto? c) => { _dto.CondicaoPagamentoId = c?.Id; _dto.DescontoPercentualAplicado = c?.DescontoPercentual ?? 0; RecalcularTotais(); })"
+                                         ValueChanged="@((CondicaoPagamentoListDto? c) => OnCondicaoAlterada(c))"
                                          SearchFunc="@((s, ct) => Task.FromResult(string.IsNullOrEmpty(s) ? _condicoes.AsEnumerable() : _condicoes.Where(c => c.CondicaoPagamento.Contains(s, StringComparison.OrdinalIgnoreCase))))"
                                          ToStringFunc="@(c => c?.CondicaoPagamento ?? "")"
                                          Label="Condição de Pagamento" Variant="Variant.Outlined" Margin="Margin.Dense" FullWidth="true"
@@ -60,11 +62,9 @@
                     </div>
                 </MudItem>
             </MudGrid>
-            @if (CabecalhoBloqueado && !Leitura)
+            @if (_dto.IdOriginal > 0 && !Leitura)
             {
-                <MudText Typo="Typo.caption" Style="color:#888;">
-                    @(_dto.IdOriginal > 0 ? "Venda já gravada com itens: cliente e condição de pagamento não podem ser alterados." : "Remova os itens para alterar os dados da venda.")
-                </MudText>
+                <MudText Typo="Typo.caption" Style="color:#888;">Venda já gravada com itens: cliente e condição de pagamento não podem ser alterados.</MudText>
             }
             @if (!CabecalhoValido && !Leitura)
             {
@@ -78,13 +78,32 @@
                 </MudText>
                 @if (!Leitura)
                 {
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
-                               StartIcon="@Icons.Material.Filled.AddCircleOutline" OnClick="AdicionarItem"
-                               Disabled="@(!CabecalhoValido)">
-                        Adicionar Item
-                    </MudButton>
+                    <MudText Typo="Typo.caption" Style="color:#888;">F2: pesquisar produto</MudText>
                 }
             </div>
+
+            @if (!Leitura)
+            {
+                <div class="d-flex align-start gap-2 mb-3">
+                    <div style="flex:1;">
+                        <MudTextField @ref="_campoCodigo" T="string" TextChanged="@((string? t) => _codigoDigitado = t)"
+                                      Label="Código" Placeholder="Código de barras, código ou nome do produto"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" FullWidth="true" Immediate="true"
+                                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.QrCodeScanner"
+                                      OnKeyDown="TeclaCodigo" Disabled="@(!CabecalhoValido)" />
+                    </div>
+                    <div style="width:110px;">
+                        <MudNumericField T="int" Value="_qtdCodigo" ValueChanged="@((int q) => _qtdCodigo = Math.Max(q, 1))"
+                                         Label="Qtd" Min="1" HideSpinButtons="true" Immediate="true"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" Class="input-direita" FullWidth="true"
+                                         OnKeyDown="TeclaQtd" Disabled="@(!CabecalhoValido)" />
+                    </div>
+                    <MudTooltip Text="Pesquisar produto (F2)">
+                        <MudIconButton Icon="@Icons.Material.Filled.Search" Color="Color.Primary" Class="mt-1"
+                                       OnClick="PesquisarPeloBotao" Disabled="@(!CabecalhoValido)" />
+                    </MudTooltip>
+                </div>
+            }
 
             @if (_dto.Itens.Count == 0 && !CabecalhoValido)
             {
@@ -98,7 +117,7 @@
                 <MudTable Items="@_dto.Itens" Dense="true" Hover="false" Elevation="0" Style="border:1px solid #f0f0f0;border-radius:8px;">
                     <HeaderContent>
                         <MudTh Style="font-weight:600;">Produto</MudTh>
-                        <MudTh Style="font-weight:600;">Variação</MudTh>
+                        <MudTh Style="font-weight:600;">Cor / Tamanho</MudTh>
                         <MudTh Style="font-weight:600;text-align:center;">Estoque</MudTh>
                         <MudTh Style="font-weight:600;text-align:center;">Quantidade</MudTh>
                         <MudTh Style="font-weight:600;text-align:right;">Valor Unit. (R$)</MudTh>
@@ -109,41 +128,12 @@
                         }
                     </HeaderContent>
                     <RowTemplate>
-                        <MudTd>
-                            <div class="d-flex align-center gap-1">
-                                <MudAutocomplete MaxItems="null" T="ProdutoListDto"
-                                                 Value="_produtosSelecionados.GetValueOrDefault(context)"
-                                                 ValueChanged="@((ProdutoListDto? p) => OnProdutoAlterado(context, p))"
-                                                 SearchFunc="PesquisarProduto" ToStringFunc="@(p => p == null ? "" : p.Produto)"
-                                                 Variant="Variant.Outlined" Margin="Margin.Dense" FullWidth="true"
-                                                 Clearable="true" ResetValueOnEmptyText="true" CoerceText="false" Disabled="@Leitura" />
-                                <MudTooltip Text="Pesquisar produto">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Search" Color="Color.Primary" Size="Size.Small"
-                                                   OnClick="@(() => PesquisarProdutoItem(context))" Disabled="@(Leitura || !CabecalhoValido)" />
-                                </MudTooltip>
-                            </div>
-                        </MudTd>
-                        <MudTd>
-                            <div class="d-flex align-center gap-1">
-                                <MudAutocomplete MaxItems="null" T="ProdutoVariacaoDto"
-                                                 Value="@(_variacoesPorItem.TryGetValue(context, out var vs2) ? vs2.FirstOrDefault(v => v.IdOriginal == context.ProdutoVariacaoId) : null)"
-                                                 ValueChanged="@((ProdutoVariacaoDto? v) => OnVariacaoAlterada(context, v?.IdOriginal ?? 0))"
-                                                 SearchFunc="@((s, ct) => { _variacoesPorItem.TryGetValue(context, out var vlist); var all = vlist ?? new(); return Task.FromResult(string.IsNullOrEmpty(s) ? all.AsEnumerable() : all.Where(v => $"{v.Cor} {v.Tamanho}".Contains(s, StringComparison.OrdinalIgnoreCase))); })"
-                                                 ToStringFunc="@(v => v == null ? "" : $"{v.Cor} / {v.Tamanho} ({v.QuantidadeEstoque} un.)")"
-                                                 Variant="Variant.Outlined" Margin="Margin.Dense" FullWidth="true"
-                                                 Disabled="@VariacaoDesabilitada(context)"
-                                                 ResetValueOnEmptyText="true" CoerceText="false" />
-                                <MudTooltip Text="Pesquisar variação">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Search" Color="Color.Primary" Size="Size.Small"
-                                                   OnClick="@(() => PesquisarVariacaoItem(context))" Disabled="@VariacaoDesabilitada(context)" />
-                                </MudTooltip>
-                            </div>
-                        </MudTd>
+                        <MudTd Style="font-weight:600;">@context.NomeProduto</MudTd>
+                        <MudTd>@context.Cor / @context.Tamanho</MudTd>
                         <MudTd Style="text-align:center;">
-                            @if (_variacoesPorItem.TryGetValue(context, out var vs) && context.ProdutoVariacaoId > 0)
+                            @if (_variacoes.TryGetValue(context.ProdutoVariacaoId, out var variacao))
                             {
-                                var estoque = GetEstoqueVar(vs, context.ProdutoVariacaoId);
-                                <MudChip T="string" Size="Size.Small" Color="@(estoque > 0 ? Color.Success : Color.Error)">@estoque un.</MudChip>
+                                <MudChip T="string" Size="Size.Small" Color="@(variacao.QuantidadeEstoque > 0 ? Color.Success : Color.Error)">@variacao.QuantidadeEstoque un.</MudChip>
                             }
                             else
                             {
@@ -186,32 +176,26 @@
                     </FooterContent>
                 </MudTable>
 
-                <div class="d-flex justify-end mt-2 pa-2" style="border:1px solid #f0f0f0;border-radius:8px;background:#fafafa;">
-                    <div style="min-width:280px;">
-                        <div class="d-flex justify-space-between mb-1">
+                <div class="d-flex justify-end mt-2">
+                    <div class="pa-3" style="min-width:320px;border:1px solid #f0f0f0;border-radius:8px;background:#fafafa;">
+                        <div style="display:grid;grid-template-columns:minmax(120px,1fr) 140px;grid-auto-rows:44px;column-gap:16px;align-items:center;">
                             <MudText Typo="Typo.body2">Subtotal</MudText>
-                            <MudText Typo="Typo.body2" Style="font-weight:600;">R$ @_dto.ValorSubtotal.ToString("N2")</MudText>
-                        </div>
-                        <div class="d-flex justify-space-between align-center mb-1">
+                            <MudText Typo="Typo.body2" Style="font-weight:600;text-align:right;white-space:nowrap;">R$ @_dto.ValorSubtotal.ToString("N2")</MudText>
                             <MudText Typo="Typo.body2">Desconto (%)</MudText>
                             <MudNumericField T="decimal" Value="_dto.DescontoPercentualAplicado" ValueChanged="OnDescontoPercentualAlterado"
                                              HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                             Validation="@((decimal v) => LimiteHelper.Percentual(v))" Format="N2" Style="width:110px;" Disabled="@Leitura" />
-                        </div>
-                        @if (_dto.ValorDesconto != 0)
-                        {
-                            var ajusteCor = _dto.ValorDesconto > 0 ? "#2e7d32" : "#c62828";
-                            var ajusteLabel = _dto.ValorDesconto > 0 ? "Desconto" : "Acréscimo";
-                            var ajusteSinal = _dto.ValorDesconto > 0 ? "-" : "+";
-                            <div class="d-flex justify-space-between mb-1">
+                                             Adornment="Adornment.End" AdornmentText="%" Class="input-direita mt-0"
+                                             Validation="@((decimal v) => LimiteHelper.Percentual(v))" Format="N2" Culture="@_culturaBr" FullWidth="true" Disabled="@Leitura" />
+                            @if (_dto.ValorDesconto != 0)
+                            {
+                                var ajusteCor = _dto.ValorDesconto > 0 ? "#2e7d32" : "#c62828";
+                                var ajusteLabel = _dto.ValorDesconto > 0 ? "Desconto" : "Acréscimo";
+                                var ajusteSinal = _dto.ValorDesconto > 0 ? "-" : "+";
                                 <MudText Typo="Typo.body2" Style="@($"color:{ajusteCor};")">@ajusteLabel</MudText>
-                                <MudText Typo="Typo.body2" Style="@($"font-weight:600;color:{ajusteCor};")">@ajusteSinal R$ @Math.Abs(_dto.ValorDesconto).ToString("N2")</MudText>
-                            </div>
-                        }
-                        <MudDivider Class="my-1" />
-                        <div class="d-flex justify-space-between">
-                            <MudText Typo="Typo.subtitle1" Style="font-weight:700;">Total</MudText>
-                            <MudText Typo="Typo.subtitle1" Style="font-weight:700;color:#1a237e;">R$ @_dto.ValorTotal.ToString("N2")</MudText>
+                                <MudText Typo="Typo.body2" Style="@($"font-weight:600;color:{ajusteCor};text-align:right;white-space:nowrap;")">@ajusteSinal R$ @Math.Abs(_dto.ValorDesconto).ToString("N2")</MudText>
+                            }
+                            <MudText Typo="Typo.subtitle1" Style="font-weight:700;border-top:1px solid #e0e0e0;height:100%;display:flex;align-items:center;">Total</MudText>
+                            <MudText Typo="Typo.subtitle1" Style="font-weight:700;color:#1a237e;border-top:1px solid #e0e0e0;height:100%;display:flex;align-items:center;justify-content:flex-end;white-space:nowrap;">R$ @_dto.ValorTotal.ToString("N2")</MudText>
                         </div>
                         @{
                             var condSel = _condicoes.FirstOrDefault(c => c.Id == _dto.CondicaoPagamentoId);
@@ -222,7 +206,6 @@
                             var valorRestante = _dto.ValorTotal - valorEntrada;
                             var nParc = condSel.NumeroParcelas;
                             var valorParcela = nParc > 0 ? Math.Round(valorRestante / nParc, 2) : valorRestante;
-                            <MudDivider Class="my-1" />
                             <div style="background:#fff8e1;border-radius:6px;padding:8px 10px;margin-top:6px;">
                                 <div style="font-size:0.68rem;color:#f59e0b;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">
                                     Resumo de Entrada (@condSel.EntradaMinimaPercentual.ToString("N0")%)
@@ -243,8 +226,8 @@
             else
             {
                 <div class="d-flex align-center justify-center pa-4" style="border:1px dashed #ddd;border-radius:8px;color:#bbb;">
-                    <MudIcon Icon="@Icons.Material.Filled.AddCircleOutline" Class="mr-2" />
-                    <MudText Typo="Typo.body2">Clique em "Adicionar Item" para incluir produtos na venda.</MudText>
+                    <MudIcon Icon="@Icons.Material.Filled.QrCodeScanner" Class="mr-2" />
+                    <MudText Typo="Typo.body2">Leia o código de barras ou digite o código/nome do produto e pressione Enter. F2 abre a pesquisa.</MudText>
                 </div>
             }
         </MudForm>
@@ -281,63 +264,195 @@
         {
             await Task.WhenAll(
                 Task.Run(async () => _clientes = (await ClienteService.ObterTodosAtivosAsync()).ToList()),
-                Task.Run(async () => _condicoes = (await CondicaoPagamentoService.ObterTodosAtivosAsync()).ToList()),
-                Task.Run(async () => _produtos = (await ProdutoService.ObterTodosAtivosAsync()).ToList())
+                Task.Run(async () => _condicoes = (await CondicaoPagamentoService.ObterTodosAtivosAsync()).ToList())
             );
         }
         catch (Exception ex) { Snackbar.Add(ErroBancoHelper.Mensagem(ex, "carregar os dados"), Severity.Error); }
         await _clientes.IncluirSeAusenteAsync(_dto.ClienteId, c => c.Id, async id => await ClienteService.ObterPorIdAsync(id) is { } c ? new ClienteListDto { Id = c.Id, NomeRazaoSocial = c.NomeRazaoSocial, ApelidoNomeFantasia = c.ApelidoNomeFantasia, TipoPessoa = c.TipoPessoa, CpfCnpj = c.CpfCnpj, Estrangeiro = c.Estrangeiro, DocumentoEstrangeiro = c.DocumentoEstrangeiro, LimiteCredito = c.LimiteCredito } : null);
         await _condicoes.IncluirSeAusenteAsync(_dto.CondicaoPagamentoId, c => c.Id, async id => await CondicaoPagamentoService.ObterPorIdAsync(id) is { } c ? new CondicaoPagamentoListDto { Id = c.Id, CondicaoPagamento = c.CondicaoPagamento, MetodoPagamentoId = c.MetodoPagamentoId, NumeroParcelas = c.NumeroParcelas, EntradaMinimaPercentual = c.EntradaMinimaPercentual, DescontoPercentual = c.DescontoPercentual, AcrescimoPercentual = c.AcrescimoPercentual, MultaPercentual = c.MultaPercentual, TaxaJurosPercentual = c.TaxaJurosPercentual } : null);
-        foreach (var item in _dto.Itens)
-            await _produtos.IncluirSeAusenteAsync(item.ProdutoId, p => p.Id, async id => await ProdutoService.ObterPorIdAsync(id) is { } p ? new ProdutoListDto { Id = p.Id, Produto = p.Produto } : null);
-        foreach (var item in _dto.Itens)
+        try
         {
-            var produtoMatch = _produtos.FirstOrDefault(p => item.ProdutoId > 0 ? p.Id == item.ProdutoId : p.Produto == item.NomeProduto);
-            _produtosSelecionados[item] = produtoMatch;
-            _custoPorItem[item] = 0;
-            _dataCompraPorItem[item] = null;
-            if (produtoMatch != null)
+            foreach (var produtoId in _dto.Itens.Select(i => i.ProdutoId).Where(id => id > 0).Distinct())
             {
-                var prodDto = await ProdutoService.ObterPorIdAsync(produtoMatch.Id);
-                _variacoesPorItem[item] = prodDto?.Variacoes.Where(v => v.Ativo || v.IdOriginal == item.ProdutoVariacaoId).ToList() ?? new();
-                var varSelecionada = _variacoesPorItem[item]
-                    .FirstOrDefault(v => v.IdOriginal == item.ProdutoVariacaoId);
-                if (varSelecionada != null)
-                {
-                    _custoPorItem[item] = varSelecionada.PrecoCusto;
-                    _dataCompraPorItem[item] = varSelecionada.DataUltimaCompra;
-                }
-            }
-            else
-            {
-                _variacoesPorItem[item] = new();
+                var produto = await ProdutoService.ObterPorIdAsync(produtoId);
+                foreach (var v in produto?.Variacoes ?? new()) _variacoes[v.IdOriginal] = v;
             }
         }
+        catch (Exception ex) { Snackbar.Add(ErroBancoHelper.Mensagem(ex, "carregar o estoque dos itens"), Severity.Error); }
         RecalcularTotais();
         _snapshot = DialogServiceExtensions.Snapshot(_dto);
+        _focarCodigo = true;
     }
 
     private MudForm? _form;
+    private MudTextField<string>? _campoCodigo;
     private bool _formValido;
     private bool _salvando;
     private bool _gravada;
+    private bool _ocupado;
+    private bool _focarCodigo;
     private string? _erroFinalizacao;
+    private string? _codigoDigitado;
+    private int _qtdCodigo = 1;
+    private int? _atalhoId;
+    private DotNetObjectReference<ModalCadastroVenda>? _referencia;
     private readonly System.Globalization.CultureInfo _culturaBr = new("pt-BR");
     private VendaDto _dto = new();
     private List<ClienteListDto> _clientes = new();
     private List<CondicaoPagamentoListDto> _condicoes = new();
-    private List<ProdutoListDto> _produtos = new();
-    private readonly Dictionary<VendaItemDto, List<ProdutoVariacaoDto>> _variacoesPorItem = new();
-    private readonly Dictionary<VendaItemDto, ProdutoListDto?> _produtosSelecionados = new();
-    private readonly Dictionary<VendaItemDto, decimal> _custoPorItem = new();
-    private readonly Dictionary<VendaItemDto, DateTime?> _dataCompraPorItem = new();
+    private readonly Dictionary<int, ProdutoVariacaoDto> _variacoes = new();
 
-    private bool VariacaoDesabilitada(VendaItemDto item) =>
-        Leitura || _produtosSelecionados.GetValueOrDefault(item) == null
-        || !_variacoesPorItem.TryGetValue(item, out var vars) || vars.Count == 0;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !Leitura)
+        {
+            _referencia = DotNetObjectReference.Create(this);
+            try { _atalhoId = await JS.InvokeAsync<int>("atalhosTeclado.registrar", "F2", _referencia); }
+            catch (JSException) { }
+        }
+        if (_focarCodigo && !_ocupado && !Leitura && CabecalhoValido && _campoCodigo != null)
+        {
+            _focarCodigo = false;
+            await _campoCodigo.FocusAsync();
+        }
+    }
 
-    private static int GetEstoqueVar(List<ProdutoVariacaoDto> vars, int id)
-        => vars.FirstOrDefault(v => v.IdOriginal == id)?.QuantidadeEstoque ?? 0;
+    [JSInvokable]
+    public Task AtalhoPressionado(string tecla) => InvokeAsync(async () =>
+    {
+        if (tecla != "F2" || Leitura || _ocupado || _salvando) return;
+        if (!CabecalhoValido) { Snackbar.Add("Selecione o cliente e a condição de pagamento antes de incluir itens.", Severity.Warning); return; }
+        await ExecutarOcupado(() => PesquisarProduto(null));
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_atalhoId.HasValue)
+        {
+            try { await JS.InvokeVoidAsync("atalhosTeclado.remover", _atalhoId.Value); }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { }
+        }
+        _referencia?.Dispose();
+    }
+
+    private async Task ExecutarOcupado(Func<Task> acao)
+    {
+        _ocupado = true;
+        try { await acao(); }
+        catch (Exception ex) { Snackbar.Add(ErroBancoHelper.Mensagem(ex, "buscar o produto"), Severity.Error); }
+        finally
+        {
+            _ocupado = false;
+            await ReiniciarCodigo();
+        }
+    }
+
+    private async Task ReiniciarCodigo()
+    {
+        _codigoDigitado = null;
+        _qtdCodigo = 1;
+        if (_campoCodigo != null) await _campoCodigo.ClearAsync();
+        _focarCodigo = true;
+        StateHasChanged();
+    }
+
+    private async Task TeclaCodigo(KeyboardEventArgs e)
+    {
+        if (e.Key is not ("Enter" or "NumpadEnter") || Leitura || _ocupado) return;
+        if (!CabecalhoValido) { Snackbar.Add("Selecione o cliente e a condição de pagamento antes de incluir itens.", Severity.Warning); return; }
+        var codigo = (_codigoDigitado ?? "").Trim();
+        if (codigo.Length == 0) return;
+        await ExecutarOcupado(() => ProcessarCodigo(codigo));
+    }
+
+    private void TeclaQtd(KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" or "NumpadEnter") _focarCodigo = true;
+    }
+
+    private async Task PesquisarPeloBotao()
+    {
+        if (Leitura || _ocupado || !CabecalhoValido) return;
+        await ExecutarOcupado(() => PesquisarProduto(null));
+    }
+
+    private async Task ProcessarCodigo(string codigo)
+    {
+        if (codigo.All(char.IsDigit))
+        {
+            var variacao = await ProdutoService.ObterVariacaoAtivaPorCodigoBarrasAsync(codigo);
+            if (variacao != null)
+            {
+                var produto = await ProdutoService.ObterPorIdAsync(variacao.ProdutoId);
+                var v = produto?.Variacoes.FirstOrDefault(x => x.IdOriginal == variacao.Id);
+                if (produto == null || v == null) { Snackbar.Add("Produto não encontrado.", Severity.Warning); return; }
+                IncluirVariacao(produto.Id, produto.Produto, v, _qtdCodigo);
+                return;
+            }
+            var produtoPorCodigo = await ProdutoService.ObterAtivoPorCodigoAsync(codigo);
+            if (produtoPorCodigo != null)
+            {
+                await AbrirGrade(produtoPorCodigo);
+                return;
+            }
+        }
+        await PesquisarProduto(codigo);
+    }
+
+    private async Task PesquisarProduto(string? busca)
+    {
+        if (!string.IsNullOrWhiteSpace(busca))
+        {
+            var encontrados = await ProdutoService.ObterTodosAsync(new FiltroConsultaDto { Busca = busca, StatusFiltro = "ativos", SomenteComEstoque = true, TamanhoPagina = 1 });
+            if (encontrados.TotalItens == 0) { Snackbar.Add("Produto não encontrado.", Severity.Warning); return; }
+        }
+        var produto = await DialogService.PesquisarProdutoAsync(ProdutoService, somenteComEstoque: true, buscaInicial: busca);
+        if (produto != null) await AbrirGrade(produto);
+    }
+
+    private async Task AbrirGrade(ProdutoListDto produto)
+    {
+        var naVenda = _dto.Itens.Where(i => !i.Removido).GroupBy(i => i.ProdutoVariacaoId).ToDictionary(g => g.Key, g => g.Sum(i => i.Quantidade));
+        var param = new DialogParameters<ModalGradeVenda>
+        {
+            { x => x.Produto,            produto },
+            { x => x.QuantidadesNaVenda, naVenda }
+        };
+        var opts = new DialogOptions { CloseOnEscapeKey = false, BackdropClick = false, MaxWidth = MaxWidth.Large, FullWidth = false };
+        var dialog = await DialogService.ShowAsync<ModalGradeVenda>("Grade Cor × Tamanho", param, opts);
+        if ((await dialog.Result) is not { Canceled: false, Data: List<ModalGradeVenda.ItemGrade> itens }) return;
+        foreach (var item in itens) IncluirVariacao(produto.Id, produto.Produto, item.Variacao, item.Quantidade);
+    }
+
+    private int QuantidadeNaVenda(int variacaoId) =>
+        _dto.Itens.Where(i => !i.Removido && i.ProdutoVariacaoId == variacaoId).Sum(i => i.Quantidade);
+
+    private void IncluirVariacao(int produtoId, string nomeProduto, ProdutoVariacaoDto variacao, int quantidade)
+    {
+        if (quantidade <= 0) return;
+        _variacoes[variacao.IdOriginal] = variacao;
+        var disponivel = variacao.QuantidadeEstoque - QuantidadeNaVenda(variacao.IdOriginal);
+        if (quantidade > disponivel)
+        {
+            Snackbar.Add($"{nomeProduto} {variacao.Cor}/{variacao.Tamanho}: quantidade maior que o estoque. Disponível: {Math.Max(disponivel, 0)} un.", Severity.Warning);
+            return;
+        }
+        var existente = _dto.Itens.FirstOrDefault(i => !i.Removido && i.ProdutoVariacaoId == variacao.IdOriginal);
+        if (existente != null) existente.Quantidade += quantidade;
+        else
+            _dto.Itens.Add(new VendaItemDto
+            {
+                ProdutoId = produtoId,
+                NomeProduto = nomeProduto,
+                ProdutoVariacaoId = variacao.IdOriginal,
+                Cor = variacao.Cor,
+                Tamanho = variacao.Tamanho,
+                Quantidade = quantidade,
+                ValorUnitario = variacao.Preco
+            });
+        RecalcularTotais();
+    }
 
     private void OnClienteAlterado(int? clienteId)
     {
@@ -347,61 +462,26 @@
         var condicao = _condicoes.FirstOrDefault(c => c.Id == condicaoCliente && c.Ativo);
         _dto.CondicaoPagamentoId = condicao?.Id;
         _dto.DescontoPercentualAplicado = condicao?.DescontoPercentual ?? 0;
+        _focarCodigo = true;
         RecalcularTotais();
     }
 
-    private void AdicionarItem()
+    private void OnCondicaoAlterada(CondicaoPagamentoListDto? condicao)
     {
-        if (Leitura || !CabecalhoValido) return;
-        var item = new VendaItemDto();
-        _dto.Itens.Add(item);
-        _produtosSelecionados[item] = null;
-        _variacoesPorItem[item] = new();
-        StateHasChanged();
+        _dto.CondicaoPagamentoId = condicao?.Id;
+        _dto.DescontoPercentualAplicado = condicao?.DescontoPercentual ?? 0;
+        _focarCodigo = true;
+        RecalcularTotais();
     }
+
     private void RemoverItem(VendaItemDto item)
     {
         _dto.Itens.Remove(item);
-        _produtosSelecionados.Remove(item);
-        _variacoesPorItem.Remove(item);
-        _custoPorItem.Remove(item);
-        _dataCompraPorItem.Remove(item);
         RecalcularTotais();
+        _focarCodigo = true;
         StateHasChanged();
     }
 
-    private async Task OnProdutoAlterado(VendaItemDto item, ProdutoListDto? produto)
-    {
-        _produtosSelecionados[item] = produto;
-        item.ProdutoVariacaoId = 0; item.NomeProduto = produto?.Produto ?? "";
-        item.Cor = ""; item.Tamanho = "";
-        _custoPorItem[item] = 0; _dataCompraPorItem[item] = null;
-        _variacoesPorItem[item] = produto != null ? await CarregarVariacoesComEstoque(produto.Id) : new();
-        StateHasChanged();
-    }
-    private async Task<List<ProdutoVariacaoDto>> CarregarVariacoesComEstoque(int produtoId)
-    {
-        var dto = await ProdutoService.ObterPorIdAsync(produtoId);
-        return dto?.Variacoes.Where(v => v.Ativo && v.QuantidadeEstoque > 0).ToList() ?? new();
-    }
-    private void OnVariacaoAlterada(VendaItemDto item, int variacaoId)
-    {
-        item.ProdutoVariacaoId = variacaoId;
-        if (_variacoesPorItem.TryGetValue(item, out var vars))
-        {
-            var v = vars.FirstOrDefault(x => x.IdOriginal == variacaoId);
-            if (v != null)
-            {
-                item.Cor = v.Cor;
-                item.Tamanho = v.Tamanho;
-                item.ValorUnitario = v.Preco;
-                _custoPorItem[item] = v.PrecoCusto;
-                _dataCompraPorItem[item] = v.DataUltimaCompra;
-            }
-        }
-        RecalcularTotais();
-        StateHasChanged();
-    }
     private void OnQtdAlterada(VendaItemDto item, string? v)
     {
         var d = DocumentoHelper.SomenteDigitos(v);
@@ -415,15 +495,8 @@
     }
     private string? ErroQuantidade(VendaItemDto item)
     {
-        if (Leitura || item.ProdutoVariacaoId == 0 || !_variacoesPorItem.TryGetValue(item, out var vars)) return null;
-        var estoque = GetEstoqueVar(vars, item.ProdutoVariacaoId);
-        var total = _dto.Itens.Where(i => !i.Removido && i.ProdutoVariacaoId == item.ProdutoVariacaoId).Sum(i => i.Quantidade);
-        return total > estoque ? $"Disponível: {estoque} un." : null;
-    }
-    private Task<IEnumerable<ProdutoListDto>> PesquisarProduto(string? busca, CancellationToken ct)
-    {
-        var r = string.IsNullOrWhiteSpace(busca) ? _produtos.Take(50) : _produtos.Where(p => p.Produto.Contains(busca, StringComparison.OrdinalIgnoreCase));
-        return Task.FromResult(r);
+        if (Leitura || item.ProdutoVariacaoId == 0 || !_variacoes.TryGetValue(item.ProdutoVariacaoId, out var variacao)) return null;
+        return QuantidadeNaVenda(item.ProdutoVariacaoId) > variacao.QuantidadeEstoque ? $"Disponível: {variacao.QuantidadeEstoque} un." : null;
     }
     private void OnDescontoPercentualAlterado(decimal v)
     {
@@ -442,37 +515,26 @@
 
     private async Task PesquisarCliente()
     {
-        var cliente = await DialogService.PesquisarClienteAsync(ClienteService, _dto.ClienteId, NovoCliente);
-        if (cliente == null) return;
-        OnClienteAlterado(_clientes.ObterOuAdicionar(cliente, c => c.Id).Id);
+        _ocupado = true;
+        try
+        {
+            var cliente = await DialogService.PesquisarClienteAsync(ClienteService, _dto.ClienteId, NovoCliente);
+            if (cliente == null) return;
+            OnClienteAlterado(_clientes.ObterOuAdicionar(cliente, c => c.Id).Id);
+        }
+        finally { _ocupado = false; }
     }
 
     private async Task PesquisarCondicao()
     {
-        var condicao = await DialogService.PesquisarCondicaoPagamentoAsync(CondicaoPagamentoService, _dto.CondicaoPagamentoId, NovaCondicao);
-        if (condicao == null) return;
-        var c = _condicoes.ObterOuAdicionar(condicao, x => x.Id);
-        _dto.CondicaoPagamentoId = c.Id;
-        _dto.DescontoPercentualAplicado = c.DescontoPercentual;
-        RecalcularTotais();
-    }
-
-    private async Task PesquisarProdutoItem(VendaItemDto item)
-    {
-        var produto = await DialogService.PesquisarProdutoAsync(ProdutoService, _produtosSelecionados.GetValueOrDefault(item)?.Id, somenteComEstoque: true);
-        if (produto == null) return;
-        await OnProdutoAlterado(item, _produtos.ObterOuAdicionar(produto, p => p.Id));
-    }
-
-    private async Task PesquisarVariacaoItem(VendaItemDto item)
-    {
-        var produto = _produtosSelecionados.GetValueOrDefault(item);
-        if (produto == null) return;
-        var variacao = await DialogService.PesquisarVariacaoAsync(ProdutoService, produto.Id, true, item.ProdutoVariacaoId > 0 ? item.ProdutoVariacaoId : null);
-        if (variacao == null) return;
-        if (!_variacoesPorItem.TryGetValue(item, out var vars) || vars.All(v => v.IdOriginal != variacao.Id))
-            _variacoesPorItem[item] = await CarregarVariacoesComEstoque(produto.Id);
-        OnVariacaoAlterada(item, variacao.Id);
+        _ocupado = true;
+        try
+        {
+            var condicao = await DialogService.PesquisarCondicaoPagamentoAsync(CondicaoPagamentoService, _dto.CondicaoPagamentoId, NovaCondicao);
+            if (condicao == null) return;
+            OnCondicaoAlterada(_condicoes.ObterOuAdicionar(condicao, x => x.Id));
+        }
+        finally { _ocupado = false; }
     }
 
     private async Task<ClienteListDto?> NovoCliente()
@@ -494,7 +556,7 @@
         _condicoes = (await CondicaoPagamentoService.ObterTodosAtivosAsync()).ToList();
         return _condicoes.FirstOrDefault(c => c.Id == id);
     }
-    private decimal CustoDoItem(VendaItemDto item) => _custoPorItem.TryGetValue(item, out var custo) ? custo : 0;
+    private decimal CustoDoItem(VendaItemDto item) => _variacoes.TryGetValue(item.ProdutoVariacaoId, out var v) ? v.PrecoCusto : 0;
 
     private bool AbaixoDoCusto(VendaItemDto item)
     {
@@ -505,7 +567,7 @@
     private string? GetAlertaFastFashion(VendaItemDto item)
     {
         if (!AbaixoDoCusto(item)) return null;
-        _dataCompraPorItem.TryGetValue(item, out var dataCompra);
+        var dataCompra = _variacoes.TryGetValue(item.ProdutoVariacaoId, out var v) ? v.DataUltimaCompra : null;
         bool fastFashion = dataCompra.HasValue && (DateTime.Today - dataCompra.Value).TotalDays > 90;
         return fastFashion ? "aviso" : "bloquear";
     }
@@ -520,9 +582,8 @@
             if (item.ValorUnitario < 0) return $"{item.NomeProduto} {item.Cor}/{item.Tamanho}: o preço de venda não pode ser negativo.";
             if (GetAlertaFastFashion(item) == "bloquear")
             {
-                _custoPorItem.TryGetValue(item, out var custo);
                 return $"{item.NomeProduto} {item.Cor}/{item.Tamanho}: preço de venda (R$ {item.ValorUnitario:N2}) " +
-                       $"abaixo do custo (R$ {custo:N2}). Produto com menos de 90 dias no estoque.";
+                       $"abaixo do custo (R$ {CustoDoItem(item):N2}). Produto com menos de 90 dias no estoque.";
             }
             var erroQtd = ErroQuantidade(item);
             if (erroQtd != null) return $"{item.NomeProduto} {item.Cor}/{item.Tamanho}: quantidade maior que o estoque. {erroQtd}";
@@ -571,6 +632,8 @@
     private async Task Fechar()
     {
         if (_gravada && _snapshot == DialogServiceExtensions.Snapshot(_dto)) { MudDialog.Close(DialogResult.Ok(true)); return; }
-        await DialogService.FecharComConfirmacaoAsync(MudDialog, Leitura, _snapshot, _dto);
+        _ocupado = true;
+        try { await DialogService.FecharComConfirmacaoAsync(MudDialog, Leitura, _snapshot, _dto); }
+        finally { _ocupado = false; }
     }
 }

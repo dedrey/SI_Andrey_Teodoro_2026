@@ -17,6 +17,9 @@ public interface IProdutoRepository
     Task<bool> ExisteVariacaoAsync(int produtoId, int corId, int tamanhoId, int? idIgnorar = null);
 
     Task<bool> ExisteCodigoBarrasAsync(string codigoBarras, int? idIgnorar = null);
+    Task<bool> ExisteCodigoBarrasVariacaoAsync(string codigoBarras, int? variacaoIgnorar = null, int? produtoIgnorar = null);
+    Task<ProdutoVariacaoListDto?> ObterVariacaoAtivaPorCodigoBarrasAsync(string codigoBarras);
+    Task<ProdutoListDto?> ObterAtivoPorCodigoAsync(string codigo);
     Task<int> ObterProximoIdAsync();
     Task<bool> ExisteIdAsync(int id);
 }

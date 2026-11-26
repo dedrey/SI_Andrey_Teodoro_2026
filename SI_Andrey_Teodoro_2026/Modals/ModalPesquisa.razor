@@ -13,7 +13,7 @@
         </div>
     </TitleContent>
     <DialogContent>
-        <CampoPesquisa AutoFocus="true" OnPesquisar="BuscaAlterada" Class="mb-3" />
+        <CampoPesquisa Valor="@BuscaInicial" AutoFocus="true" OnPesquisar="BuscaAlterada" Class="mb-3" />
         <div tabindex="0" @onkeydown="TeclaPressionada" style="outline:none;">
             <MudPaper Elevation="1" Style="border-radius:8px;overflow:hidden;">
                 <MudTable @ref="_tabela" T="TItem" ServerData="CarregarDados" Dense="true" Hover="true" RowsPerPage="10"
@@ -78,6 +78,7 @@
     [Parameter] public Func<TItem, int>? ObterId { get; set; }
     [Parameter] public IEnumerable<int>? SelecionadosIniciais { get; set; }
     [Parameter] public bool MultiSelecao { get; set; }
+    [Parameter] public string? BuscaInicial { get; set; }
 
     private MudTable<TItem>? _tabela;
     private string? _busca;
@@ -93,6 +94,7 @@
 
     protected override void OnInitialized()
     {
+        _busca = BuscaInicial;
         if (ObterId == null) return;
         var iniciais = SelecionadosIniciais?.Distinct().ToList() ?? new();
         if (MultiSelecao) foreach (var id in iniciais) _marcados[id] = null;

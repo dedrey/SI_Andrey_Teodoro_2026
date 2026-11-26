@@ -12,4 +12,6 @@ public interface IProdutoService
     Task<(bool sucesso, string mensagem, int id)> SalvarAsync(ProdutoDto dto);
     Task<(bool sucesso, string mensagem)> AlterarStatusAsync(int id, bool ativar);
     Task<int> ObterProximoIdAsync();
+    Task<ProdutoVariacaoListDto?> ObterVariacaoAtivaPorCodigoBarrasAsync(string codigoBarras);
+    Task<ProdutoListDto?> ObterAtivoPorCodigoAsync(string codigo);
 }

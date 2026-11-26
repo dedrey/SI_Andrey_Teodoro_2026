@@ -139,7 +139,7 @@ public static class PesquisaExtensions
     public static Task<List<TamanhoListDto>?> PesquisarVariosTamanhosAsync(this IDialogService dialogService, ITamanhoService service, IEnumerable<int>? selecionados, IEnumerable<TamanhoListDto> itensDoCampo, Func<Task<TamanhoListDto?>>? novo = null) =>
         dialogService.PesquisarVariosAsync("Pesquisar Tamanhos", service.ObterTodosAsync, ColunasTamanho(), x => x.Id, selecionados, itensDoCampo, Ativos, novo);
 
-    public static Task<ProdutoListDto?> PesquisarProdutoAsync(this IDialogService dialogService, IProdutoService service, int? selecionado = null, Func<Task<ProdutoListDto?>>? novo = null, bool somenteComEstoque = false) =>
+    public static Task<ProdutoListDto?> PesquisarProdutoAsync(this IDialogService dialogService, IProdutoService service, int? selecionado = null, Func<Task<ProdutoListDto?>>? novo = null, bool somenteComEstoque = false, string? buscaInicial = null) =>
         dialogService.PesquisarAsync("Pesquisar Produto", FiltroAdicional<ProdutoListDto>(service.ObterTodosAsync, f => f.SomenteComEstoque = somenteComEstoque), new List<ColunaPesquisa<ProdutoListDto>>
         {
             new("Código", p => p.Id),
@@ -148,7 +148,7 @@ public static class PesquisaExtensions
             new("Marca", p => p.NomeMarca),
             new("Fornecedor", p => p.NomeFornecedor),
             new("Estoque", p => $"{p.TotalEstoque} un.", true)
-        }, Ativos, novo, x => x.Id, selecionado);
+        }, Ativos, novo, x => x.Id, selecionado, buscaInicial);
 
     public static Task<List<ProdutoListDto>?> PesquisarVariosProdutosAsync(this IDialogService dialogService, IProdutoService service, IEnumerable<int>? selecionados, IEnumerable<ProdutoListDto> itensDoCampo, Func<Task<ProdutoListDto?>>? novo = null) =>
         dialogService.PesquisarVariosAsync("Pesquisar Produtos", service.ObterTodosAsync, new List<ColunaPesquisa<ProdutoListDto>>

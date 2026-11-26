@@ -94,7 +94,7 @@
                     <MudTextField Value="@(_dto.CodigoBarras ?? "")" ValueChanged="@((string v) => _dto.CodigoBarras = v)"
                                   OnBlur="@(() => _dto.CodigoBarras = DocumentoHelper.SomenteDigitos(_dto.CodigoBarras))"
                                   Label="Código de Barras" Variant="Variant.Outlined" Margin="Margin.Dense" InputMode="InputMode.numeric"
-                                  MaxLength="14" FullWidth="true" Immediate="true" Validation="@((string v) => DocumentoHelper.ValidarCodigoBarras(v))" Disabled="@(Bloqueado(1) || !Edicao && !CabecalhoOk)"
+                                  MaxLength="14" FullWidth="true" Immediate="true" Validation="@((string v) => ErroCodigoProduto(v))" Disabled="@(Bloqueado(1) || !Edicao && !CabecalhoOk)"
                                   HelperText="@(Edicao || CabecalhoOk ? null : "Selecione a unidade primeiro.")" />
                 </MudItem>
                 @if (Edicao)
@@ -128,16 +128,23 @@
                 <div class="mb-3"></div>
             }
 
-            @if (!_readOnly && _dto.Variacoes.Count(v => !v.Removida) > 1)
+            @if (!_readOnly && VariacoesVisiveis.Any())
             {
                 <div class="d-flex align-center gap-3 mb-3">
-                    <MudNumericField T="decimal" Value="_replicarVenda" ValueChanged="@((decimal v) => _replicarVenda = v)"
-                                     Label="Valor de venda" HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     Validation="@((decimal v) => LimiteHelper.NaoNegativo(v))" Format="N2" Culture="@_culturaBr"
-                                     Adornment="Adornment.Start" AdornmentText="R$" Style="max-width:200px;" Disabled="@Bloqueado(2)" />
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ReplicarValorVenda"
-                               Style="height:40px;" Disabled="@Bloqueado(2)">
-                        Replicar para todas
+                    @if (_dto.Variacoes.Count(v => !v.Removida) > 1)
+                    {
+                        <MudNumericField T="decimal" Value="_replicarVenda" ValueChanged="@((decimal v) => _replicarVenda = v)"
+                                         Label="Valor de venda" HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         Validation="@((decimal v) => LimiteHelper.NaoNegativo(v))" Format="N2" Culture="@_culturaBr"
+                                         Adornment="Adornment.Start" AdornmentText="R$" Style="max-width:200px;" Disabled="@Bloqueado(2)" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ReplicarValorVenda"
+                                   Style="height:40px;" Disabled="@Bloqueado(2)">
+                            Replicar para todas
+                        </MudButton>
+                    }
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="GerarCodigos" Class="ml-auto"
+                               StartIcon="@Icons.Material.Filled.QrCode" Style="height:40px;font-weight:700;" Disabled="@Bloqueado(2)">
+                        GERAR CÓDIGOS
                     </MudButton>
                 </div>
             }
@@ -191,6 +198,7 @@
                     <HeaderContent>
                         <MudTh Style="font-weight:600;">Cor</MudTh>
                         <MudTh Style="font-weight:600;">Tamanho</MudTh>
+                        <MudTh Style="font-weight:600;">Código de barras</MudTh>
                         <MudTh Style="font-weight:600;">Venda (R$)</MudTh>
                         <MudTh Style="font-weight:600;text-align:right;">Custo</MudTh>
                         <MudTh Style="font-weight:600;">Última Compra</MudTh>
@@ -205,6 +213,13 @@
                         }
                         <MudTd Style="font-weight:600;">@context.Cor</MudTd>
                         <MudTd><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@context.Tamanho</MudChip></MudTd>
+                        <MudTd Style="min-width:170px;">
+                            <MudTextField T="string" Value="@(context.CodigoBarras ?? "")" ValueChanged="@((string v) => context.CodigoBarras = v)"
+                                          OnBlur="@(() => context.CodigoBarras = DocumentoHelper.SomenteDigitos(context.CodigoBarras))"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" InputMode="InputMode.numeric"
+                                          MaxLength="14" FullWidth="true" Immediate="true"
+                                          Validation="@((string v) => ErroCodigoVariacao(context, v))" Disabled="@Bloqueado(2)" />
+                        </MudTd>
                         <MudTd>
                             <MudNumericField T="decimal" Value="context.Preco" ValueChanged="@((decimal v) => context.Preco = v)"
                                              HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense"
@@ -328,7 +343,7 @@
         1 when _dto.CategoriaId <= 0 => "Selecione a categoria.",
         1 when _dto.MarcaId <= 0 => "Selecione a marca.",
         1 when _dto.UnidadeMedidaId <= 0 => "Selecione a unidade.",
-        1 when DocumentoHelper.ValidarCodigoBarras(_dto.CodigoBarras) is string erro => $"Código de barras: {erro}.",
+        1 when ErroCodigoProduto(_dto.CodigoBarras) is string erro => $"Código de barras: {erro}.",
         _ => null
     };
     private bool ComMovimento(ProdutoVariacaoDto v) => v.IdOriginal > 0 && _variacoesComMovimento.Contains(v.IdOriginal);
@@ -337,6 +352,54 @@
     private int OrdemTamanho(ProdutoVariacaoDto v) => _tamanhos.FirstOrDefault(t => t.Id == v.TamanhoId)?.Ordem ?? int.MaxValue;
     private static string? ValidarNome(string? v) =>
         string.IsNullOrWhiteSpace(v) ? "Obrigatório" : v.Trim().Length < 2 ? "Mínimo 2 caracteres" : null;
+
+    private string? ErroCodigoProduto(string? texto)
+    {
+        var c = (texto ?? "").Trim();
+        if (c.Length == 0) return null;
+        if (DocumentoHelper.ValidarCodigoBarras(c) is string erro) return erro;
+        return _dto.Variacoes.Any(v => !v.Removida && (v.CodigoBarras ?? "").Trim() == c) ? "Já usado em uma variação deste produto" : null;
+    }
+
+    private string? ErroCodigoVariacao(ProdutoVariacaoDto variacao, string? texto)
+    {
+        var c = (texto ?? "").Trim();
+        if (c.Length == 0) return null;
+        if (DocumentoHelper.ValidarCodigoBarras(c) is string erro) return erro;
+        if (c == (_dto.CodigoBarras ?? "").Trim()) return "Igual ao código do produto";
+        return _dto.Variacoes.Any(v => v != variacao && !v.Removida && (v.CodigoBarras ?? "").Trim() == c) ? "Repetido em outra variação" : null;
+    }
+
+    private void GerarCodigos()
+    {
+        var semCodigo = _dto.Variacoes.Where(v => !v.Removida && string.IsNullOrWhiteSpace(v.CodigoBarras)).ToList();
+        if (semCodigo.Count == 0)
+        {
+            Snackbar.Add("Todas as variações já têm código de barras.", Severity.Info);
+            return;
+        }
+
+        var usados = _dto.Variacoes.Where(v => !v.Removida && !string.IsNullOrWhiteSpace(v.CodigoBarras))
+            .Select(v => v.CodigoBarras!.Trim()).ToHashSet();
+        if (!string.IsNullOrWhiteSpace(_dto.CodigoBarras)) usados.Add(_dto.CodigoBarras.Trim());
+
+        int geradas = 0, novas = 0, conflitos = 0;
+        foreach (var v in semCodigo)
+        {
+            if (v.IdOriginal == 0) { novas++; continue; }
+            var codigo = DocumentoHelper.GerarEan13Interno(v.IdOriginal);
+            if (!usados.Add(codigo)) { conflitos++; continue; }
+            v.CodigoBarras = codigo;
+            geradas++;
+        }
+
+        if (geradas > 0) _grupos.Alterou(2);
+        var msg = geradas > 0 ? $"{geradas} código(s) gerado(s)." : "Nenhum código gerado.";
+        if (novas > 0) msg += $" {novas} variação(ões) nova(s): salve o produto antes de gerar o código.";
+        if (conflitos > 0) msg += $" {conflitos} variação(ões) com código já usado nesta tela: informe manualmente.";
+        Snackbar.Add(msg, geradas > 0 && novas == 0 && conflitos == 0 ? Severity.Success : Severity.Warning);
+        StateHasChanged();
+    }
 
 
     protected override void OnAfterRender(bool firstRender)

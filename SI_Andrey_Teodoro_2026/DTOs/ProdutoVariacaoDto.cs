@@ -21,6 +21,8 @@ public class ProdutoVariacaoDto
 
     public decimal PrecoCusto { get; set; }
 
+    public string? CodigoBarras { get; set; }
+
     public DateTime? DataUltimaCompra { get; set; }
 
     public bool Ativo { get; set; } = true;

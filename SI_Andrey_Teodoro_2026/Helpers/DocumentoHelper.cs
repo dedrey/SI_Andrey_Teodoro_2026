@@ -80,6 +80,13 @@ public static class DocumentoHelper
         return System.Text.RegularExpressions.Regex.IsMatch(c, @"^[0-9]{8,14}$") ? null : "Somente dígitos, de 8 a 14";
     }
 
+    public static string GerarEan13Interno(int id)
+    {
+        var base12 = "2" + id.ToString("D11");
+        var soma = base12.Select((c, i) => (c - '0') * (i % 2 == 0 ? 1 : 3)).Sum();
+        return base12 + (10 - soma % 10) % 10;
+    }
+
     private static bool Digito(string d, int[] pesos, int posicao)
     {
         var soma = pesos.Select((p, i) => (d[i] - '0') * p).Sum();

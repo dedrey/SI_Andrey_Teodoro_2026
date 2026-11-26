@@ -174,6 +174,7 @@ public class ProdutoRepository : BaseRepository, IProdutoRepository
                      ta.nome                  AS Tamanho,
                      pv.preco                 AS Preco,
                      pv.preco_custo           AS PrecoCusto,
+                     pv.codigo_barras         AS CodigoBarras,
                      pv.data_ultima_compra    AS DataUltimaCompra,
                      pv.ativo                 AS Ativo,
                      COALESCE(e.quantidade, 0) AS QuantidadeEstoque,
@@ -216,6 +217,7 @@ public class ProdutoRepository : BaseRepository, IProdutoRepository
                                  ta.nome                   AS Tamanho,
                                  pv.preco                  AS Preco,
                                  pv.preco_custo            AS PrecoCusto,
+                                 pv.codigo_barras          AS CodigoBarras,
                                  COALESCE(e.quantidade, 0) AS QuantidadeEstoque,
                                  pv.ativo                  AS Ativo
                           {from}
@@ -260,6 +262,49 @@ public class ProdutoRepository : BaseRepository, IProdutoRepository
             ? "SELECT COUNT(*) FROM produtos WHERE codigo_barras = @codigoBarras AND id <> @idIgnorar"
             : "SELECT COUNT(*) FROM produtos WHERE codigo_barras = @codigoBarras";
         return await conn.ExecuteScalarAsync<int>(sql, new { codigoBarras, idIgnorar }) > 0;
+    }
+
+    public async Task<bool> ExisteCodigoBarrasVariacaoAsync(string codigoBarras, int? variacaoIgnorar = null, int? produtoIgnorar = null)
+    {
+        using var conn = _factory.CreateConnection();
+        return await conn.ExecuteScalarAsync<int>(
+            @"SELECT COUNT(*) FROM produto_variacoes
+              WHERE codigo_barras = @codigoBarras
+                AND (@variacaoIgnorar IS NULL OR id <> @variacaoIgnorar)
+                AND (@produtoIgnorar IS NULL OR produto_id <> @produtoIgnorar)",
+            new { codigoBarras, variacaoIgnorar, produtoIgnorar }) > 0;
+    }
+
+    public async Task<ProdutoVariacaoListDto?> ObterVariacaoAtivaPorCodigoBarrasAsync(string codigoBarras)
+    {
+        using var conn = _factory.CreateConnection();
+        return await conn.QueryFirstOrDefaultAsync<ProdutoVariacaoListDto>(
+            @"SELECT pv.id,
+                     pv.produto_id    AS ProdutoId,
+                     p.produto        AS NomeProduto,
+                     pv.codigo_barras AS CodigoBarras
+              FROM produto_variacoes pv
+              INNER JOIN produtos p ON p.id = pv.produto_id
+              WHERE pv.codigo_barras = @codigoBarras
+                AND pv.ativo = TRUE
+                AND p.ativo = TRUE
+              LIMIT 1", new { codigoBarras });
+    }
+
+    public async Task<ProdutoListDto?> ObterAtivoPorCodigoAsync(string codigo)
+    {
+        using var conn = _factory.CreateConnection();
+        return await conn.QueryFirstOrDefaultAsync<ProdutoListDto>(
+            @"SELECT p.id,
+                     p.produto          AS Produto,
+                     p.codigo_barras    AS CodigoBarras,
+                     u.unidade_medida   AS SiglaUnidade
+              FROM produtos p
+              INNER JOIN unidades_medida u ON u.id = p.unidade_medida_id
+              WHERE p.ativo = TRUE
+                AND (p.codigo_barras = @codigo OR CAST(p.id AS CHAR) = @codigo)
+              ORDER BY (p.codigo_barras = @codigo) DESC
+              LIMIT 1", new { codigo });
     }
 
     public async Task<int> SalvarComVariacoesAsync(ProdutoDto dto, List<ProdutoVariacaoDto> variacoes)
@@ -324,8 +369,8 @@ public class ProdutoRepository : BaseRepository, IProdutoRepository
                         @"SELECT MIN(seq) FROM (SELECT 1 AS seq UNION ALL SELECT id + 1 FROM produto_variacoes) t
                           WHERE seq NOT IN (SELECT id FROM produto_variacoes)", transaction: tx);
                     await conn.ExecuteAsync(
-                        @"INSERT INTO produto_variacoes (id, produto_id, cor, cor_id, tamanho, tamanho_id, preco, ativo)
-                          VALUES (@ProximoVarId, @ProdutoId, @Cor, @CorId, @Tamanho, @TamanhoId, @Preco, @Ativo)",
+                        @"INSERT INTO produto_variacoes (id, produto_id, cor, cor_id, tamanho, tamanho_id, codigo_barras, preco, ativo)
+                          VALUES (@ProximoVarId, @ProdutoId, @Cor, @CorId, @Tamanho, @TamanhoId, @CodigoBarras, @Preco, @Ativo)",
                         new
                         {
                             ProximoVarId = proximoVarId,
@@ -334,6 +379,7 @@ public class ProdutoRepository : BaseRepository, IProdutoRepository
                             v.CorId,
                             v.Tamanho,
                             v.TamanhoId,
+                            v.CodigoBarras,
                             v.Preco,
                             v.Ativo
                         }, tx);
@@ -350,11 +396,12 @@ public class ProdutoRepository : BaseRepository, IProdutoRepository
                               cor_id        = @CorId,
                               tamanho       = @Tamanho,
                               tamanho_id    = @TamanhoId,
+                              codigo_barras = @CodigoBarras,
                               preco         = @Preco,
                               ativo         = @Ativo,
                               atualizado_em = NOW()
                           WHERE id = @IdOriginal",
-                        new { v.Id, v.IdOriginal, v.Cor, v.CorId, v.Tamanho, v.TamanhoId, v.Preco, v.Ativo }, tx);
+                        new { v.Id, v.IdOriginal, v.Cor, v.CorId, v.Tamanho, v.TamanhoId, v.CodigoBarras, v.Preco, v.Ativo }, tx);
                 }
             }
 
