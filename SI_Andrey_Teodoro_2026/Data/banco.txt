@@ -650,3 +650,11 @@ ALTER TABLE fornecedores
 
 ALTER TABLE vendas
   ADD CONSTRAINT fk_vendas_nfe FOREIGN KEY (nfe_id) REFERENCES nfes(id) ON DELETE SET NULL;
+
+CREATE TABLE migracoes_aplicadas (
+  id          INT          AUTO_INCREMENT PRIMARY KEY,
+  arquivo     VARCHAR(255) NOT NULL UNIQUE,
+  checksum    CHAR(64)     NOT NULL,
+  aplicado_em DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_migracoes_aplicado_em (aplicado_em)
+) ENGINE=InnoDB;

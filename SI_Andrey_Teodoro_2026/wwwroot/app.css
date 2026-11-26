@@ -143,8 +143,3 @@ input.mud-input-slot, textarea.mud-input-slot {
     margin-top: 0;
     margin-bottom: 0;
 }
-
-body .mud-dialog-container.mud-dialog-center {
-    align-items: flex-start;
-    padding-top: 32px;
-}

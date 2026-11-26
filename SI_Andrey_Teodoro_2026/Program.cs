@@ -84,4 +84,12 @@ app.UseAntiforgery();
 
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
+var loggerMigracoes = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Migracoes");
+if (!await MigracoesBanco.AplicarAsync(app.Configuration, loggerMigracoes))
+{
+    Environment.ExitCode = 1;
+    await app.DisposeAsync();
+    return;
+}
+
 app.Run();
